@@ -106,7 +106,7 @@ export const LEVEL_CONFIGS = [
   {
     id: 7,
     name: '团圆盛宴',
-    badge: '终极挑战',
+    badge: '高手终试',
     formation: '15 层满月宝塔',
     durationHint: '20～25 分钟',
     totalTiles: 450,
@@ -114,10 +114,58 @@ export const LEVEL_CONFIGS = [
     stackSize: 33,
     typeCount: 15,
     activePerAct: 12,
-    crossSwaps: 42,
+    crossSwaps: 36,
     revives: 3,
     props: { moveOut: 2, undo: 2, shuffle: 2 },
     maxBoardLayer: 14
+  },
+  {
+    id: 8,
+    name: '御膳宫宴',
+    badge: '宫廷考验',
+    formation: '16 层九宫阵',
+    durationHint: '22～26 分钟',
+    totalTiles: 480,
+    boardTiles: 408,
+    stackSize: 36,
+    typeCount: 15,
+    activePerAct: 13,
+    crossSwaps: 46,
+    revives: 3,
+    props: { moveOut: 2, undo: 2, shuffle: 2 },
+    maxBoardLayer: 15
+  },
+  {
+    id: 9,
+    name: '蓬莱仙宴',
+    badge: '仙宴试炼',
+    formation: '17 层八卦阵',
+    durationHint: '25～30 分钟',
+    totalTiles: 510,
+    boardTiles: 432,
+    stackSize: 39,
+    typeCount: 15,
+    activePerAct: 13,
+    crossSwaps: 54,
+    revives: 4,
+    props: { moveOut: 2, undo: 2, shuffle: 2 },
+    maxBoardLayer: 16
+  },
+  {
+    id: 10,
+    name: '满汉全席',
+    badge: '巅峰传奇',
+    formation: '18 层紫禁宝鼎',
+    durationHint: '28～35 分钟',
+    totalTiles: 540,
+    boardTiles: 456,
+    stackSize: 42,
+    typeCount: 15,
+    activePerAct: 13,
+    crossSwaps: 62,
+    revives: 4,
+    props: { moveOut: 2, undo: 2, shuffle: 2 },
+    maxBoardLayer: 17
   }
 ];
 
@@ -313,11 +361,9 @@ export function buildLevelGeometry(levelId = 4) {
     addGrid(13, coreOddX, [1, 7]); // 8
     addPoints(13, [[3, 3], [3, 5], [9, 3], [9, 5], [5, 3], [7, 3], [5, 5], [7, 5], [6, 4]]); // +9 = 17!
     // Sum: 90 + 270 = 360!
-  } else {
+  } else if (levelId === 7) {
     // Level 7: 15-layer Full-Moon Grand Pagoda 满月宝塔 (384 board + 33+33 stacks = 450)
-    // Outer wings: 10 positions x 10 layers = 100
     for (let l = 0; l < 10; l++) addPoints(l, wingPositions); // 100
-    // Grand 15-layer Pagoda (284):
     addGrid(0, innerX, evenY); // 25
     addGrid(1, coreOddX, oddY); // 16
     addGrid(2, innerX, evenY); // 25
@@ -334,13 +380,93 @@ export function buildLevelGeometry(levelId = 4) {
     addGrid(12, [4, 6, 8], [2, 4, 6]); // 9
     addPoints(12, [[2, 2], [2, 6], [10, 2], [10, 6], [6, 0], [6, 8]]); // +6 = 15
     addGrid(13, coreOddX, [3, 5]); // 8
-    addPoints(13, [[5, 1], [7, 1], [5, 7], [7, 7], [3, 1], [9, 1], [3, 7], [9, 7]]); // wait = 16 -> let's use 14:
-    slots.splice(slots.length - 8, 8);
     addPoints(13, [[5, 1], [7, 1], [5, 7], [7, 7], [2, 4], [10, 4]]); // +6 = 14
-    // Sum so far: 25+16+25+16+25+16+25+16+25+16+21+16+15+14 = 271 -> need 13 on L14!
     addGrid(14, [4, 6, 8], [2, 4, 6]); // 9
-    addPoints(14, [[2, 4], [10, 4], [6, 0], [6, 8]]); // +4 = 13!
+    addPoints(14, [[2, 4], [10, 4], [6, 0], [6, 8]]); // +4 = 13
     // Sum: 100 + 284 = 384!
+  } else if (levelId === 8) {
+    // Level 8: 16-layer Nine-Palace Array 九宫阵 (408 board + 36+36 stacks = 480)
+    // Outer wings: 10 positions x 10 layers = 100
+    for (let l = 0; l < 10; l++) addPoints(l, wingPositions); // 100
+    // Nine-Palace 16-layer center (308):
+    // L0..L9: 5 alternating pairs of 25+16 = 205
+    for (let l = 0; l < 10; l++) {
+      if (l % 2 === 0) addGrid(l, innerX, evenY);
+      else addGrid(l, coreOddX, oddY);
+    }
+    // L10: Nine-palace grid (5x5 minus 4 cross gaps = 21)
+    addGrid(10, innerX, evenY, new Set(['6,2', '6,6', '4,4', '8,4'])); // 21
+    // L11: Full offset 4x4 (16)
+    addGrid(11, coreOddX, oddY); // 16
+    // L12: Nine-palace upper (21)
+    addGrid(12, innerX, evenY, new Set(['4,2', '8,2', '4,6', '8,6'])); // 21
+    // L13: Offset 4x4 (16)
+    addGrid(13, coreOddX, oddY); // 16
+    // L14: 9 palace pillars + 6 outer accents (15)
+    addGrid(14, [2, 6, 10], [0, 4, 8]); // 9
+    addPoints(14, [[4, 2], [8, 2], [4, 6], [8, 6], [6, 2], [6, 6]]); // +6 = 15
+    // L15: Summit 14 (205+21+16+21+16+15 = 294 -> need 14!)
+    addGrid(15, coreOddX, [3, 5]); // 8
+    addPoints(15, [[5, 1], [7, 1], [5, 7], [7, 7], [2, 4], [10, 4]]); // +6 = 14
+    // Sum: 100 + 308 = 408!
+  } else if (levelId === 9) {
+    // Level 9: 17-layer Bagua Octagon Array 八卦阵 (432 board + 39+39 stacks = 510)
+    // Outer wings: 10 positions x 11 layers = 110
+    for (let l = 0; l < 11; l++) addPoints(l, wingPositions); // 110
+    // Octagon 17-layer center (322):
+    // L0..L9: 5 alternating pairs of 25+16 = 205
+    for (let l = 0; l < 10; l++) {
+      if (l % 2 === 0) addGrid(l, innerX, evenY);
+      else addGrid(l, coreOddX, oddY);
+    }
+    // L10: Octagon ring (21 = 5x5 minus 4 corners)
+    addGrid(10, innerX, evenY, new Set(['2,0', '10,0', '2,8', '10,8'])); // 21
+    // L11: Full offset 4x4 (16)
+    addGrid(11, coreOddX, oddY); // 16
+    // L12: Octagon ring (21)
+    addGrid(12, innerX, evenY, new Set(['2,0', '10,0', '2,8', '10,8'])); // 21
+    // L13: Full offset 4x4 (16)
+    addGrid(13, coreOddX, oddY); // 16
+    // L14: Bagua 8 trigrams + taiji center (17)
+    addGrid(14, innerX, [2, 4, 6]); // 15
+    addPoints(14, [[6, 0], [6, 8]]); // +2 = 17
+    // L15: Inner offset 4x2 + 4 accents (12)
+    addGrid(15, coreOddX, [3, 5]); // 8
+    addPoints(15, [[5, 1], [7, 1], [5, 7], [7, 7]]); // +4 = 12
+    // L16: Bagua summit 14 (205+21+16+21+16+17+12 = 308 -> need 14!)
+    addGrid(16, [4, 6, 8], [2, 6]); // 6
+    addPoints(16, [[2, 4], [4, 4], [8, 4], [10, 4], [4, 0], [8, 0], [4, 8], [8, 8]]); // +8 = 14
+    // Sum: 110 + 322 = 432!
+  } else {
+    // Level 10: 18-layer Imperial Tripod Pagoda 紫禁宝鼎 (456 board + 42+42 stacks = 540)
+    // Outer wings: 10 positions x 12 layers = 120
+    for (let l = 0; l < 12; l++) addPoints(l, wingPositions); // 120
+    // Grand 18-layer Imperial Pagoda (336):
+    // L0..L11: 6 alternating pairs of 25+16 = 246
+    for (let l = 0; l < 12; l++) {
+      if (l % 2 === 0) addGrid(l, innerX, evenY);
+      else addGrid(l, coreOddX, oddY);
+    }
+    // L12: Imperial courtyard (21 = 5x5 minus 4 corners)
+    addGrid(12, innerX, evenY, new Set(['2,0', '10,0', '2,8', '10,8'])); // 21
+    // L13: Offset 4x4 (16)
+    addGrid(13, coreOddX, oddY); // 16
+    // L14: Imperial hall (17)
+    addGrid(14, innerX, [2, 4, 6]); // 15
+    addPoints(14, [[6, 0], [6, 8]]); // +2 = 17
+    // L15: Offset crown (12)
+    addGrid(15, coreOddX, [3, 5]); // 8
+    addPoints(15, [[5, 1], [7, 1], [5, 7], [7, 7]]); // +4 = 12
+    // L16: Golden cauldron terrace (12)
+    addGrid(16, [4, 6, 8], [2, 4, 6]); // 9
+    addPoints(16, [[2, 4], [10, 4], [6, 0]]); // keep symmetric -> 11:
+    slots.splice(slots.length - 12, 12);
+    addGrid(16, [4, 8], [2, 4, 6]); // 6
+    addPoints(16, [[6, 0], [6, 2], [6, 6], [6, 8], [2, 4], [10, 4]]); // +6 = 12
+    // L17: Imperial crest 12 (246+21+16+17+12+12 = 324 -> need 12!)
+    addGrid(17, coreOddX, [3, 5]); // 8
+    addPoints(17, [[5, 1], [7, 1], [5, 7], [7, 7]]); // +4 = 12
+    // Sum: 120 + 336 = 456!
   }
 
   // Left & Right blind stacks
@@ -365,7 +491,13 @@ export function getTileElevation(slot, levelId = 4) {
     return 0.22 + (slot.layer / denom) * 0.82;
   }
   if (slot.x === 0 || slot.x === 12) {
-    const wingMax = levelId <= 2 ? 3 : levelId === 3 ? 5 : levelId === 4 ? 7 : levelId <= 6 ? 8 : 9;
+    const wingMax = levelId <= 2 ? 3
+      : levelId === 3 ? 5
+      : levelId === 4 ? 7
+      : levelId <= 6 ? 8
+      : levelId <= 8 ? 9
+      : levelId === 9 ? 10
+      : 11;
     return 0.08 + (slot.layer / Math.max(1, wingMax)) * 0.92;
   }
   return slot.layer / Math.max(1, cfg.maxBoardLayer);
@@ -461,9 +593,15 @@ function buildActTileSequence(cfg, rng) {
     return { seq, actSizes: [60, 60, 60, 60, 60, 60] };
   }
 
-  // General balanced act-based builder for Levels 1, 2, 3, 5, 6, 7:
+  // General balanced act-based builder for Levels 1-3 and 5-10:
   // Partition totalTriples into ~60-tile acts (or 30-45 tiles for shorter levels).
-  const numActs = cfg.id === 1 ? 2 : cfg.id === 2 ? 3 : cfg.id === 3 ? 5 : cfg.id === 5 ? 6 : 7;
+  const numActs = cfg.id === 1 ? 2
+    : cfg.id === 2 ? 3
+    : cfg.id === 3 ? 5
+    : cfg.id === 5 ? 6
+    : cfg.id <= 7 ? 7
+    : cfg.id <= 9 ? 8
+    : 9;
   const baseTriples = Math.floor(totalTriples / numActs);
   const extraTriples = totalTriples % numActs;
   const actTripleCounts = Array.from({ length: numActs }, (_, a) => baseTriples + (a < extraTriples ? 1 : 0));

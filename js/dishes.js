@@ -148,7 +148,7 @@ export const DISHES = [
     id: 'reunion_hotpot',
     name: '全家福团圆火锅',
     subtitle: '围炉欢聚，满堂红火',
-    blurb: '通关全部七关的最高荣誉！鸳鸯浓汤滚沸，一家人围坐团圆。',
+    blurb: '鸳鸯浓汤滚沸翻涌，一家人围炉欢聚，迈入御膳高阶殿堂的里程碑！',
     svg: `<svg viewBox="0 0 80 80" aria-hidden="true">
       <circle cx="40" cy="40" r="36" fill="#fdeaea" stroke="#d94f3d" stroke-width="2.8"/>
       <circle cx="40" cy="40" r="31" fill="none" stroke="#f2b84b" stroke-width="1.5" stroke-dasharray="4 3"/>
@@ -164,6 +164,83 @@ export const DISHES = [
       <circle cx="53" cy="41" r="3.2" fill="#c8553d"/>
       <circle cx="45" cy="42" r="2.6" fill="#fffdf6" stroke="#c9b492" stroke-width="1"/>
       <path d="M31 23 L35 16 L40 21 L45 16 L49 23 Z" fill="#f5b82e" stroke="#b57612" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>`
+  },
+  {
+    levelId: 8,
+    id: 'peking_duck',
+    name: '脆皮烤鸭',
+    subtitle: '枣红油亮，片片酥香',
+    blurb: '果木挂炉慢烤出琉璃脆皮，配荷叶饼与葱丝甜面酱，御膳头牌。',
+    svg: `<svg viewBox="0 0 80 80" aria-hidden="true">
+      <circle cx="40" cy="40" r="36" fill="#fff2e2" stroke="#d4843e" stroke-width="2.6"/>
+      <ellipse cx="40" cy="54" rx="28" ry="12" fill="#f7f2e8" stroke="#c4b299" stroke-width="2"/>
+      <ellipse cx="40" cy="54" rx="23" ry="9" fill="#efe6d6"/>
+      <path d="M18 48 C18 31, 31 23, 47 25 C58 27, 64 36, 61 46 C58 54, 46 58, 34 57 C24 56, 18 53, 18 48 Z" fill="#b84a1b" stroke="#752809" stroke-width="2.2"/>
+      <path d="M23 44 C25 33, 35 28, 47 30 C54 31, 58 37, 56 44 C52 49, 41 51, 32 50 C26 49, 23 47, 23 44 Z" fill="#d45e24"/>
+      <path d="M29 35 C35 31, 44 31, 49 34" stroke="#ffb87a" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.7"/>
+      <path d="M56 38 L66 33 C68 32, 70 35, 68 37 L58 43 Z" fill="#f2dfc4" stroke="#b59469" stroke-width="1.6"/>
+      <circle cx="67" cy="34.5" r="2.2" fill="#fffdf6" stroke="#b59469" stroke-width="1.2"/>
+      <path d="M21 55 Q27 51 33 55 M46 56 Q52 52 58 55" stroke="#529e44" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <circle cx="24" cy="24" r="2.5" fill="#f2b84b" opacity="0.75"/>
+      <circle cx="58" cy="22" r="2" fill="#f2b84b" opacity="0.7"/>
+    </svg>`
+  },
+  {
+    levelId: 9,
+    id: 'imperial_lobster',
+    name: '锦绣大龙虾',
+    subtitle: '红甲鎏金，海味至尊',
+    blurb: '通体赤红如霞，蒜蓉金丝铺面，蓬莱仙宴上最耀眼的压轴海珍。',
+    svg: `<svg viewBox="0 0 80 80" aria-hidden="true">
+      <circle cx="40" cy="40" r="36" fill="#fef0ec" stroke="#d9543e" stroke-width="2.6"/>
+      <ellipse cx="40" cy="48" rx="28" ry="17" fill="#e6f2e8" stroke="#85b592" stroke-width="2"/>
+      <path d="M30 26 C22 18, 14 16, 11 19" stroke="#c93828" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M50 26 C58 18, 66 16, 69 19" stroke="#c93828" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M27 33 C17 29, 13 21, 18 17 C22 14, 27 18, 25 24 C29 22, 31 28, 27 33 Z" fill="#e04331" stroke="#8f1f14" stroke-width="1.8"/>
+      <path d="M53 33 C63 29, 67 21, 62 17 C58 14, 53 18, 55 24 C51 22, 49 28, 53 33 Z" fill="#e04331" stroke="#8f1f14" stroke-width="1.8"/>
+      <ellipse cx="40" cy="36" rx="13" ry="12" fill="#e64532" stroke="#8f1f14" stroke-width="2"/>
+      <ellipse cx="40" cy="47" rx="11" ry="7" fill="#d93a27" stroke="#8f1f14" stroke-width="1.8"/>
+      <ellipse cx="40" cy="54" rx="9" ry="5.5" fill="#e64532" stroke="#8f1f14" stroke-width="1.8"/>
+      <path d="M31 59 L40 67 L49 59 L44 57 L40 60 L36 57 Z" fill="#c93120" stroke="#8f1f14" stroke-width="1.6" stroke-linejoin="round"/>
+      <circle cx="35" cy="29" r="2" fill="#261c19"/>
+      <circle cx="45" cy="29" r="2" fill="#261c19"/>
+      <path d="M34 36 Q40 33 46 36 M33 46 Q40 43 47 46" stroke="#ffad8f" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <circle cx="22" cy="53" r="5" fill="#ffd43b" stroke="#c99a00" stroke-width="1.4"/>
+      <path d="M56 54 Q61 48 64 53 Q60 58 56 54 Z" fill="#52a852"/>
+    </svg>`
+  },
+  {
+    levelId: 10,
+    id: 'imperial_banquet',
+    name: '满汉全席金樽',
+    subtitle: '十关登顶，传世之巅',
+    blurb: '通关全部十关的至高传说！金樽玉露聚齐山海百味，堪称家族棋牌食神。',
+    svg: `<svg viewBox="0 0 80 80" aria-hidden="true">
+      <circle cx="40" cy="40" r="36" fill="#fff7df" stroke="#d4961e" stroke-width="3"/>
+      <circle cx="40" cy="40" r="31.5" fill="none" stroke="#e8b84b" stroke-width="1.6" stroke-dasharray="5 3"/>
+      <path d="M18 39 C11 38, 10 49, 19 49" stroke="#c98512" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+      <path d="M62 39 C69 38, 70 49, 61 49" stroke="#c98512" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+      <path d="M27 59 L24 67 H31 L33 59 Z M53 59 L56 67 H49 L47 59 Z M37 60 L36 68 H44 L43 60 Z" fill="#b8760e" stroke="#784a05" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M19 36 H61 L57 54 C55 60, 48 62, 40 62 C32 62, 25 60, 23 54 Z" fill="url(#g-imperial-gold)" stroke="#855108" stroke-width="2.2"/>
+      <defs>
+        <linearGradient id="g-imperial-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ffe07d"/>
+          <stop offset="50%" stop-color="#f2b22e"/>
+          <stop offset="100%" stop-color="#c97e10"/>
+        </linearGradient>
+      </defs>
+      <ellipse cx="40" cy="36" rx="21" ry="8" fill="#ffe694" stroke="#855108" stroke-width="2.2"/>
+      <path d="M24 35 C27 25, 33 22, 40 22 C47 22, 53 25, 56 35 Z" fill="#d93829" stroke="#851c12" stroke-width="2"/>
+      <path d="M28 47 Q40 53 52 47" stroke="#fff0b3" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <circle cx="40" cy="51" r="4.2" fill="#d93829" stroke="#fff0b3" stroke-width="1.6"/>
+      <path d="M31 20 L35 12 L40 17 L45 12 L49 20 Z" fill="#ffd23f" stroke="#996108" stroke-width="1.7" stroke-linejoin="round"/>
+      <circle cx="40" cy="11" r="2.2" fill="#e03e2d"/>
+      <g fill="#f5b82e">
+        <circle cx="17" cy="24" r="2.3"/>
+        <circle cx="63" cy="24" r="2.3"/>
+        <circle cx="40" cy="7" r="1.8"/>
+      </g>
     </svg>`
   }
 ];
@@ -195,16 +272,24 @@ export const THEMES = [
   {
     id: 'festive',
     name: '喜庆团圆红',
-    desc: '全 7 关通关典藏皮肤',
+    desc: '通关 7 关解锁',
     unlockCleared: 7,
     swatches: ['#fde8e4', '#f2b8ad', '#a82924']
+  },
+  {
+    id: 'imperial',
+    name: '紫禁御膳金',
+    desc: '全 10 关通关传奇皮肤',
+    unlockCleared: 10,
+    swatches: ['#fdf6e2', '#e8cf8e', '#996414']
   }
 ];
 
 export function getChefTitle(clearedCount, totalStars) {
-  if (clearedCount >= 7 && totalStars >= 18) return '👑 满汉全席传人';
-  if (clearedCount >= 7) return '👑 团圆宴大掌勺';
-  if (clearedCount >= 6) return '🏅 御膳大师';
+  if (clearedCount >= 10 && totalStars >= 25) return '👑 传世中华食神';
+  if (clearedCount >= 10) return '👑 满汉全席掌门';
+  if (clearedCount >= 9) return '✨ 食神候补';
+  if (clearedCount >= 7) return '🏅 御膳大师';
   if (clearedCount >= 5) return '🔥 烟火名厨';
   if (clearedCount >= 3) return '🍵 寻味食客';
   if (clearedCount >= 1) return '🏮 茶坊掌柜';

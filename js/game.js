@@ -797,8 +797,8 @@ class XunweiGame {
     el.className = isBlocked ? 'tile blocked' : 'tile';
     el.dataset.tileId = tile.id;
     el.style.left = `calc(${tile.x} * var(--u))`;
-    const liftPx = (tile.x === 0 || tile.x === 12) ? tile.layer * 1.2 : tile.layer * 0.72;
-    el.style.top = `calc(${tile.y} * var(--u) + 10px - ${liftPx.toFixed(1)}px)`;
+    const liftPx = Math.min(11, (tile.x === 0 || tile.x === 12) ? tile.layer * 0.95 : tile.layer * 0.62);
+    el.style.top = `calc(${tile.y} * var(--u) + 11px - ${liftPx.toFixed(1)}px)`;
     el.style.zIndex = String(10 + tile.layer * 2);
     el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
     el.addEventListener('pointerdown', (e) => {
@@ -1029,8 +1029,9 @@ class XunweiGame {
   renderHub() {
     const cleared = this.getClearedLevelsCount();
     const stars = this.getTotalStars();
+    const totalLevels = LEVEL_CONFIGS.length;
     const title = getChefTitle(cleared, stars);
-    this.elHubSubtitle.textContent = `${title} · 已通关 ${cleared}/7 关 · ⭐ ${stars}/21`;
+    this.elHubSubtitle.textContent = `${title} · 已通关 ${cleared}/${totalLevels} 关 · ⭐ ${stars}/${totalLevels * 3}`;
 
     document.querySelectorAll('.hub-tab').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === this.activeHubTab);
@@ -1299,9 +1300,9 @@ class XunweiGame {
       bodyHtml: `
         <ul>
           <li><strong>三消规则</strong>：点击亮着的美食牌放入下方 7 格木槽，凑齐 <strong>3 张相同图案</strong>即可消除。</li>
-          <li><strong>7 关循序渐进</strong>：从轻松的「晨光早茶」一路闯到终极「团圆盛宴」，难度与阵型层层升级！</li>
-          <li><strong>收集招牌菜</strong>：每通关 1 关解锁 1 道手绘招牌大菜入谱，累计通关还能解锁<strong>暖木、夜茶、团圆红</strong>桌面主题！</li>
-          <li><strong>三星与复活</strong>：无复活通关得 2 星，且道具 ≤ 3 次得满 3 星；后几关贴心赠送 <strong>2～3 次免费复活</strong>。</li>
+          <li><strong>10 关循序渐进</strong>：从轻松的「晨光早茶」一路闯到巅峰「满汉全席」，难度与阵型层层升级！</li>
+          <li><strong>收集招牌菜</strong>：每通关 1 关解锁 1 道手绘招牌大菜入谱，累计通关还能解锁<strong>暖木、夜茶、团圆红、御膳金</strong>桌面主题！</li>
+          <li><strong>三星与复活</strong>：无复活通关得 2 星，且道具 ≤ 3 次得满 3 星；后期高难关卡贴心赠送 <strong>2～4 次免费复活</strong>。</li>
         </ul>
       `,
       actions: [
@@ -1311,7 +1312,7 @@ class XunweiGame {
           onClick: () => this.closeModal()
         },
         {
-          label: '📖 查看 7 关地图与图鉴',
+          label: '📖 查看 10 关地图与图鉴',
           className: 'btn-secondary',
           onClick: () => {
             this.closeModal();
@@ -1422,9 +1423,10 @@ class XunweiGame {
         ? '无复活通关！道具 ≤ 3 次即可冲击 3 星'
         : '成功通关！无复活通关可获得 2～3 星';
 
+    const totalLevels = LEVEL_CONFIGS.length;
     const totalCleared = this.getClearedLevelsCount();
     const chefTitle = getChefTitle(totalCleared, this.getTotalStars());
-    const shareText = `【寻味小馆】${chefTitle}来报喜！我用时 ${this.formatTimeChinese(this.state.elapsedSec)} 通关第 ${cfg.id} 关「${cfg.name}」（${starsStr}），成功收入招牌菜「${dish.name}」（已收集 ${totalCleared}/7 道）！你也来挑战一下吧：${window.location.href}`;
+    const shareText = `【寻味小馆】${chefTitle}来报喜！我用时 ${this.formatTimeChinese(this.state.elapsedSec)} 通关第 ${cfg.id} 关「${cfg.name}」（${starsStr}），成功收入招牌菜「${dish.name}」（已收集 ${totalCleared}/${totalLevels} 道）！你也来挑战一下吧：${window.location.href}`;
 
     const unlockHtml = `
       <div class="unlock-dish-box">
@@ -1451,7 +1453,7 @@ class XunweiGame {
       });
     } else {
       actions.push({
-        label: '📖 欣赏满汉全席 7 道图鉴',
+        label: `📖 欣赏满汉全席 ${totalLevels} 道图鉴`,
         className: 'btn-primary warm',
         onClick: () => {
           this.closeModal();
@@ -1473,8 +1475,8 @@ class XunweiGame {
     });
 
     this.openModal({
-      emoji: cfg.id === 7 ? '👑' : '🏆',
-      title: cfg.id === 7 ? '全七关大圆满！' : `第 ${cfg.id} 关通关！`,
+      emoji: cfg.id === totalLevels ? '👑' : '🏆',
+      title: cfg.id === totalLevels ? '全十关大圆满！' : `第 ${cfg.id} 关通关！`,
       bodyHtml: `
         <div class="star-banner">${starsStr}</div>
         <div class="star-tip">${starTip}</div>
@@ -1484,7 +1486,7 @@ class XunweiGame {
           <div class="summary-item"><span class="k">本局用时</span><span class="v">${this.formatTimeChinese(this.state.elapsedSec)}</span></div>
           <div class="summary-item"><span class="k">本关最佳</span><span class="v">${this.formatTimeChinese(levelRecord.bestSec)}</span></div>
           <div class="summary-item"><span class="k">道具 / 复活</span><span class="v">${this.state.propsUsed} / ${this.state.revivesUsed} 次</span></div>
-          <div class="summary-item"><span class="k">菜谱收集</span><span class="v">${totalCleared} / 7 道</span></div>
+          <div class="summary-item"><span class="k">菜谱收集</span><span class="v">${totalCleared} / ${totalLevels} 道</span></div>
         </div>
       `,
       actions

@@ -91,7 +91,7 @@ body[data-theme="nighttea"] {
   --stage-text: rgba(226, 196, 146, 0.65);
 }
 
-/* Theme 4: 喜庆团圆红 (All 7 levels mastered) */
+/* Theme 4: 喜庆团圆红 (7 levels cleared) */
 body[data-theme="festive"] {
   --bg-top: #fdece8;
   --bg-mid: #f7cfc7;
@@ -115,6 +115,32 @@ body[data-theme="festive"] {
   --stage-dash: rgba(186, 68, 56, 0.42);
   --stage-bg: rgba(255, 248, 242, 0.48);
   --stage-text: rgba(158, 54, 46, 0.62);
+}
+
+/* Theme 5: 紫禁御膳金 (All 10 levels mastered!) */
+body[data-theme="imperial"] {
+  --bg-top: #fdf7e4;
+  --bg-mid: #f2dfa8;
+  --bg-bot: #dfc075;
+  --leaf-tint: rgba(196, 138, 24, 0.13);
+  --title-color: #704307;
+  --pill-bg: rgba(255, 252, 242, 0.92);
+  --pill-border: rgba(184, 132, 34, 0.35);
+  --board-glow: radial-gradient(circle at 50% 45%, rgba(255, 250, 224, 0.5), rgba(204, 152, 38, 0.14));
+  --progress-start: #eab330;
+  --progress-end: #bd7612;
+  --prop-top: #d99726;
+  --prop-bot: #b57212;
+  --prop-border: #7d4c08;
+  --prop-shadow: #633b05;
+  --wood-dark: #6b410e;
+  --wood-mid: #8f5b19;
+  --wood-light: #bf832e;
+  --wood-border: #4d2e08;
+  --wood-shadow: #382105;
+  --stage-dash: rgba(168, 114, 24, 0.46);
+  --stage-bg: rgba(255, 250, 234, 0.5);
+  --stage-text: rgba(138, 90, 18, 0.66);
 }
 
 @supports (height: 100dvh) {

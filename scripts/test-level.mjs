@@ -172,8 +172,8 @@ function simulateLevel(cfg, seed, { useProps = true, smartLookahead = true } = {
   }
 }
 
-const RUNS = 35;
-console.log('=== 寻味小馆 7-Level Geometry & Difficulty Benchmark ===');
+const RUNS = 30;
+console.log(`=== 寻味小馆 ${LEVEL_CONFIGS.length}-Level Geometry & Difficulty Benchmark ===`);
 for (const cfg of LEVEL_CONFIGS) {
   const geom = buildLevelGeometry(cfg.id);
   const boardCount = geom.filter((s) => s.zone === 'board').length;
@@ -213,4 +213,4 @@ for (const cfg of LEVEL_CONFIGS) {
     `乱点:${Math.round(wCas / RUNS * 100)}% | 不用道具:${Math.round(wCar / RUNS * 100)}% | 用道具:${Math.round(wStr / RUNS * 100)}% (均消 ${Math.round(cStr / RUNS)}/${cfg.totalTiles})`
   );
 }
-console.log('✅ All 7 levels passed geometry & triple-balance assertions!');
+console.log(`✅ All ${LEVEL_CONFIGS.length} levels passed geometry & triple-balance assertions!`);
