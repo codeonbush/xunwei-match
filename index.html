@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="寻味小馆" />
+  <meta name="theme-color" content="#6b9e54" />
+  <meta name="description" content="寻味小馆 · 一款轻松又烧脑的暖心堆叠三消小游戏，打开即玩" />
+  <title>寻味小馆 · 暖心消消乐</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <span class="leaf leaf-1"></span>
+    <span class="leaf leaf-2"></span>
+    <span class="leaf leaf-3"></span>
+    <span class="leaf leaf-4"></span>
+  </div>
+
+  <main class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-title-row">
+          <h1 class="brand-title">寻味小馆</h1>
+          <span class="level-badge">进阶一关</span>
+        </div>
+        <div class="stats-row">
+          <span class="stat-pill" id="remaining-label">剩余 <strong>360</strong>/360</span>
+          <span class="stat-pill timer-pill">⏱ <strong id="timer-label">00:00</strong></span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="icon-btn" id="btn-sound" title="开关音效" aria-label="开关音效">🔊</button>
+        <button class="icon-btn" id="btn-help" title="玩法说明" aria-label="玩法说明">?</button>
+        <button class="icon-btn" id="btn-restart" title="重新开始" aria-label="重新开始">↻</button>
+      </div>
+    </header>
+
+    <!-- Progress bar -->
+    <div class="progress-wrap" aria-label="消除进度">
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+      </div>
+      <span class="progress-pct" id="progress-pct">0%</span>
+    </div>
+
+    <!-- Main Playfield: Central Layered Board -->
+    <section class="playfield-wrap">
+      <div class="board-stage" id="board-stage" aria-label="主牌区"></div>
+
+      <!-- Left & Right Blind Stacks -->
+      <div class="blind-stacks-row">
+        <div class="blind-stack-group left-group">
+          <div class="blind-stack" id="left-stack" aria-label="左侧盲盒牌堆"></div>
+          <span class="stack-badge" id="left-count">左堆 24</span>
+        </div>
+        <div class="combo-banner" id="combo-banner" aria-live="polite"></div>
+        <div class="blind-stack-group right-group">
+          <span class="stack-badge" id="right-count">右堆 24</span>
+          <div class="blind-stack" id="right-stack" aria-label="右侧盲盒牌堆"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Staging Area (for moved-out tiles) -->
+    <section class="staging-row" aria-label="移出暂存区">
+      <div class="staging-slots" id="staging-slots">
+        <div class="staging-slot" data-col="0"><span>暂存</span></div>
+        <div class="staging-slot" data-col="1"><span>暂存</span></div>
+        <div class="staging-slot" data-col="2"><span>暂存</span></div>
+      </div>
+    </section>
+
+    <!-- Bottom 7-Slot Wooden Dock -->
+    <section class="dock-section" aria-label="消除卡槽">
+      <div class="dock-tray" id="dock-tray">
+        <div class="dock-bg-slots" aria-hidden="true">
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+          <div class="dock-bg-slot"></div>
+        </div>
+        <div class="dock-tiles" id="dock-tiles"></div>
+      </div>
+    </section>
+
+    <!-- Bottom 3 Prop Buttons -->
+    <footer class="props-bar" aria-label="道具栏">
+      <button class="prop-btn" id="prop-moveout" type="button">
+        <span class="prop-icon">⬆️</span>
+        <span class="prop-name">移出3张</span>
+        <span class="prop-count" id="count-moveout">2</span>
+      </button>
+      <button class="prop-btn" id="prop-undo" type="button">
+        <span class="prop-icon">↩️</span>
+        <span class="prop-name">撤回一步</span>
+        <span class="prop-count" id="count-undo">2</span>
+      </button>
+      <button class="prop-btn" id="prop-shuffle" type="button">
+        <span class="prop-icon">🔀</span>
+        <span class="prop-name">随机洗牌</span>
+        <span class="prop-count" id="count-shuffle">2</span>
+      </button>
+    </footer>
+  </main>
+
+  <!-- Floating Layer for flying tiles & sparkle particles -->
+  <div class="fx-layer" id="fx-layer" aria-hidden="true"></div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Modal Overlay -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modal-card">
+      <div class="modal-emoji" id="modal-emoji">🍵</div>
+      <h2 class="modal-title" id="modal-title">玩法说明</h2>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>
