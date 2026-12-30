@@ -12,15 +12,10 @@
   --wood-dark: #7d4e27;
   --wood-mid: #a46b3c;
   --wood-light: #c9925c;
-  --wood-slot: #613a1b;
   --tile-face: #fffdf6;
-  --tile-edge: #d7c7ad;
   --tile-lip: #bfb095;
   --ink: #3c2f23;
   --ink-soft: #6f5f4f;
-  --accent: #529446;
-  --accent-deep: #3a7330;
-  --danger: #e0483e;
 }
 
 @supports (height: 100dvh) {
@@ -90,13 +85,14 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .brand {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 
 .brand-title-row {
@@ -106,37 +102,39 @@ html, body {
 }
 
 .brand-title {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   color: #2f5228;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .level-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #fff;
   background: linear-gradient(135deg, #e07a38, #c95d24);
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 99px;
-  box-shadow: 0 2px 4px rgba(180, 75, 25, 0.25);
+  white-space: nowrap;
 }
 
 .stats-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .stat-pill {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ink-soft);
-  background: rgba(255, 253, 246, 0.78);
+  background: rgba(255, 253, 246, 0.8);
   border: 1px solid rgba(114, 150, 92, 0.25);
   border-radius: 99px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .stat-pill strong {
@@ -147,23 +145,40 @@ html, body {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-shrink: 0;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   border: 1.5px solid rgba(102, 138, 82, 0.3);
-  background: rgba(255, 253, 246, 0.9);
+  background: rgba(255, 253, 246, 0.92);
   color: #36572e;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   display: grid;
   place-items: center;
   cursor: pointer;
   box-shadow: 0 2px 0 rgba(88, 122, 68, 0.22);
-  transition: transform 0.1s ease;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+  position: relative;
+}
+
+.icon-btn.muted {
+  opacity: 0.55;
+  background: rgba(235, 232, 224, 0.85);
+}
+
+.icon-btn.muted::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 2px;
+  background: #c84b3d;
+  border-radius: 2px;
+  transform: rotate(-38deg);
 }
 
 .icon-btn:active {
@@ -192,7 +207,7 @@ html, body {
   height: 100%;
   border-radius: 99px;
   background: linear-gradient(90deg, #74b959, #4c9a3d);
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .progress-pct {
@@ -219,27 +234,28 @@ html, body {
   height: calc(var(--u) * 10.3 + 12px);
   border-radius: 16px;
   background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.35), rgba(145, 190, 112, 0.12));
+  contain: layout style;
 }
 
-/* Tactile 3D Mahjong / Ceramic Tile */
+/* Tactile 3D Mahjong / Ceramic Tile (GPU-friendly: zero expensive SVG drop-shadow filters) */
 .tile {
   position: absolute;
   width: var(--tile-w);
   height: var(--tile-h);
   border-radius: 9px;
-  background: linear-gradient(180deg, #ffffff 0%, var(--tile-face) 82%, #f4ecdc 100%);
+  background: linear-gradient(180deg, #ffffff 0%, var(--tile-face) 84%, #f4ecdc 100%);
   border: 1.5px solid #dfd2bc;
   box-shadow:
     0 4px 0 var(--tile-lip),
-    0 6px 10px rgba(48, 36, 20, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 5px 8px rgba(48, 36, 20, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 4px;
   cursor: pointer;
-  transition: transform 0.12s ease, filter 0.16s ease, box-shadow 0.12s ease;
-  will-change: transform;
+  touch-action: manipulation;
+  contain: layout style;
+  transition: transform 0.1s ease;
 }
 
 .tile svg {
@@ -247,54 +263,50 @@ html, body {
   height: 86%;
   display: block;
   pointer-events: none;
-  filter: drop-shadow(0 1px 1px rgba(40, 28, 12, 0.12));
 }
 
 .tile:not(.blocked):active {
-  transform: translateY(2px) scale(0.95);
-  box-shadow:
-    0 2px 0 var(--tile-lip),
-    0 3px 5px rgba(48, 36, 20, 0.18);
+  transform: translate3d(0, 2px, 0) scale(0.95);
 }
 
-/* Covered/blocked tile overlay - dark enough to distinguish immediately, clear enough to peek! */
-.tile.blocked {
-  cursor: default;
-  box-shadow:
-    0 3px 0 #9f9481,
-    0 4px 6px rgba(32, 26, 18, 0.18);
-}
-
-.tile.blocked::after {
+/* Smooth compositor-driven dimmed overlay for covered tiles */
+.tile::after {
   content: "";
   position: absolute;
   inset: -1.5px;
   border-radius: 9px;
-  background: rgba(34, 30, 25, 0.48);
+  background: rgba(34, 30, 25, 0.46);
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
-.tile.blocked svg {
-  filter: saturate(0.68) brightness(0.92);
+.tile.blocked {
+  cursor: default;
+  box-shadow: 0 3px 0 #9f9481;
+}
+
+.tile.blocked::after {
+  opacity: 1;
 }
 
 .tile.shake-blocked {
-  animation: tileShake 0.22s ease;
+  animation: tileShake 0.2s ease;
 }
 
 @keyframes tileShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-3px); }
-  75% { transform: translateX(3px); }
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-3px, 0, 0); }
+  75% { transform: translate3d(3px, 0, 0); }
 }
 
 .tile.shuffling {
-  animation: tileShufflePop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: tileShufflePop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes tileShufflePop {
   0% { transform: scale(1) rotate(0deg); }
-  45% { transform: scale(0.84) rotate(-6deg); }
+  45% { transform: scale(0.85) rotate(-6deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
 
@@ -319,6 +331,7 @@ html, body {
   position: relative;
   width: calc(var(--tile-w) + 34px);
   height: calc(var(--tile-h) + 4px);
+  contain: layout style;
 }
 
 .blind-stack .tile {
@@ -341,7 +354,7 @@ html, body {
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) scale(0.75);
+  transform: translate3d(-50%, -50%, 0) scale(0.75);
   opacity: 0;
   pointer-events: none;
   font-size: 14px;
@@ -351,13 +364,13 @@ html, body {
   padding: 4px 12px;
   border-radius: 99px;
   box-shadow: 0 4px 12px rgba(215, 80, 35, 0.35);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.18s ease;
   z-index: 40;
 }
 
 .combo-banner.show {
   opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translate3d(-50%, -50%, 0) scale(1);
 }
 
 /* Staging Area */
@@ -392,17 +405,18 @@ html, body {
   color: rgba(88, 114, 72, 0.55);
   font-weight: 600;
   pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 .staging-slot .tile {
   width: var(--dock-tile-w);
   height: var(--dock-tile-h);
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate3d(-50%, 0, 0);
 }
 
 .staging-slot .tile:not(.blocked):active {
-  transform: translateX(-50%) translateY(2px) scale(0.95);
+  transform: translate3d(-50%, 2px, 0) scale(0.95);
 }
 
 /* Wooden 7-Slot Dock */
@@ -421,19 +435,19 @@ html, body {
   border: 2.5px solid #633b1b;
   box-shadow:
     0 5px 0 #512f14,
-    0 10px 18px rgba(52, 34, 14, 0.28),
+    0 10px 18px rgba(52, 34, 14, 0.25),
     inset 0 2px 3px rgba(255, 232, 198, 0.35);
   padding: 7px 6px 9px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .dock-tray.danger {
   border-color: #d9382e;
   box-shadow:
     0 5px 0 #6e1c17,
-    0 0 0 3px rgba(224, 72, 62, 0.38),
-    0 10px 18px rgba(180, 40, 30, 0.28);
-  animation: dockPulse 0.9s infinite alternate;
+    0 0 0 3px rgba(224, 72, 62, 0.42),
+    0 10px 18px rgba(180, 40, 30, 0.25);
+  animation: dockPulse 0.85s infinite alternate;
 }
 
 @keyframes dockPulse {
@@ -441,13 +455,11 @@ html, body {
   to   { box-shadow: 0 5px 0 #6e1c17, 0 0 0 5px rgba(224, 72, 62, 0.55); }
 }
 
-.dock-bg-slots,
-.dock-tiles {
+.dock-bg-slots {
   position: absolute;
   inset: 7px 6px 9px;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 3px;
   align-items: center;
   justify-items: center;
 }
@@ -457,11 +469,27 @@ html, body {
   height: var(--dock-tile-h);
   border-radius: 8px;
   background: rgba(54, 29, 10, 0.42);
-  box-shadow: inset 0 2px 4px rgba(25, 12, 3, 0.45);
+  box-shadow: inset 0 2px 4px rgba(25, 12, 3, 0.42);
 }
 
+/* Smooth GPU-sliding Dock Tiles Layer */
 .dock-tiles {
+  position: absolute;
+  inset: 7px 6px 9px;
   pointer-events: none;
+}
+
+.dock-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(100% / 7);
+  display: grid;
+  place-items: center;
+  transform: translate3d(calc(var(--slot, 0) * 100%), 0, 0);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .dock-tile {
@@ -471,12 +499,12 @@ html, body {
   border-radius: 8px;
   background: linear-gradient(180deg, #ffffff 0%, var(--tile-face) 85%, #f2e8d5 100%);
   border: 1.5px solid #dfd2bc;
-  box-shadow: 0 3px 0 var(--tile-lip), 0 4px 6px rgba(40, 26, 12, 0.25);
+  box-shadow: 0 3px 0 var(--tile-lip), 0 4px 6px rgba(40, 26, 12, 0.22);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 3px;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+  transition: opacity 0.08s ease;
 }
 
 .dock-tile svg {
@@ -485,26 +513,30 @@ html, body {
   display: block;
 }
 
-.dock-tile.entering {
-  animation: dockPopIn 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+.dock-tile.pending-land {
+  opacity: 0;
 }
 
-@keyframes dockPopIn {
-  from { transform: scale(0.75) translateY(-10px); opacity: 0.5; }
-  to   { transform: scale(1) translateY(0); opacity: 1; }
+.dock-tile.landed {
+  animation: dockSettle 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dockSettle {
+  0%   { transform: scale(1.08); }
+  100% { transform: scale(1); }
 }
 
 .dock-tile.matching {
-  animation: matchClear 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: matchClear 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   border-color: #f4b740;
-  box-shadow: 0 0 14px rgba(255, 200, 60, 0.9);
+  box-shadow: 0 0 12px rgba(255, 200, 60, 0.9);
   z-index: 5;
 }
 
 @keyframes matchClear {
   0%   { transform: scale(1); opacity: 1; }
-  45%  { transform: scale(1.18) translateY(-4px); opacity: 1; }
-  100% { transform: scale(0.2) translateY(-12px); opacity: 0; }
+  45%  { transform: scale(1.16) translate3d(0, -4px, 0); opacity: 1; }
+  100% { transform: scale(0.25) translate3d(0, -10px, 0); opacity: 0; }
 }
 
 /* Props Bar */
@@ -522,18 +554,18 @@ html, body {
   border: 2px solid #3c7531;
   background: linear-gradient(180deg, #6db85c 0%, #529944 100%);
   color: #fff;
-  box-shadow: 0 4px 0 #35692b, 0 6px 10px rgba(42, 82, 34, 0.25);
+  box-shadow: 0 4px 0 #35692b, 0 5px 8px rgba(42, 82, 34, 0.22);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
   cursor: pointer;
-  transition: transform 0.1s ease, filter 0.15s ease;
+  transition: transform 0.08s ease;
 }
 
 .prop-btn:active:not(:disabled) {
-  transform: translateY(3px);
+  transform: translate3d(0, 3px, 0);
   box-shadow: 0 1px 0 #35692b;
 }
 
@@ -578,7 +610,7 @@ html, body {
   background: #7c8576;
 }
 
-/* FX Layer (Flying tiles & particles) */
+/* FX Layer (Pure GPU transform flying tiles & particles) */
 .fx-layer {
   position: fixed;
   inset: 0;
@@ -589,18 +621,19 @@ html, body {
 
 .flying-tile {
   position: fixed;
+  left: 0;
+  top: 0;
   border-radius: 9px;
   background: linear-gradient(180deg, #ffffff 0%, var(--tile-face) 85%, #f4ecdc 100%);
   border: 1.5px solid #dfd2bc;
-  box-shadow: 0 6px 14px rgba(48, 36, 20, 0.28);
+  box-shadow: 0 8px 16px rgba(48, 36, 20, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 4px;
-  transition: left 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-              top 0.16s cubic-bezier(0.22, 1, 0.36, 1),
-              width 0.16s ease,
-              height 0.16s ease;
+  transform-origin: top left;
+  will-change: transform;
+  transition: transform 0.165s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .flying-tile svg {
@@ -614,12 +647,13 @@ html, body {
   height: 8px;
   border-radius: 50%;
   pointer-events: none;
-  animation: sparkleBurst 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  animation: sparkleBurst 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes sparkleBurst {
-  0%   { transform: translate(0, 0) scale(1); opacity: 1; }
-  100% { transform: translate(var(--dx), var(--dy)) scale(0.1); opacity: 0; }
+  0%   { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(var(--dx), var(--dy), 0) scale(0.1); opacity: 0; }
 }
 
 .confetti {
@@ -628,13 +662,14 @@ html, body {
   height: 14px;
   border-radius: 2px;
   pointer-events: none;
+  will-change: transform, opacity;
   animation: confettiFall var(--dur) linear forwards;
 }
 
 @keyframes confettiFall {
-  0%   { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  0%   { transform: translate3d(0, -20px, 0) rotate(0deg); opacity: 1; }
   85%  { opacity: 1; }
-  100% { transform: translateY(105vh) rotate(var(--rot)); opacity: 0; }
+  100% { transform: translate3d(0, 105vh, 0) rotate(var(--rot)); opacity: 0; }
 }
 
 /* Toast */
@@ -642,7 +677,7 @@ html, body {
   position: fixed;
   top: 76px;
   left: 50%;
-  transform: translateX(-50%) translateY(-10px);
+  transform: translate3d(-50%, -10px, 0);
   background: rgba(45, 35, 25, 0.9);
   color: #fffdf6;
   font-size: 13px;
@@ -651,21 +686,21 @@ html, body {
   border-radius: 99px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease;
   z-index: 90;
   white-space: nowrap;
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translate3d(-50%, 0, 0);
 }
 
 /* Modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(32, 26, 18, 0.55);
+  background: rgba(32, 26, 18, 0.52);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -673,7 +708,7 @@ html, body {
   justify-content: center;
   padding: 20px;
   z-index: 100;
-  animation: fadeIn 0.18s ease;
+  animation: fadeIn 0.16s ease;
 }
 
 .modal-backdrop.hidden {
@@ -694,7 +729,7 @@ html, body {
   box-shadow: 0 20px 45px rgba(35, 25, 12, 0.35);
   padding: 22px 20px 20px;
   text-align: center;
-  animation: modalPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: modalPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @keyframes modalPop {
@@ -775,7 +810,7 @@ html, body {
   font-weight: 700;
   cursor: pointer;
   border: none;
-  transition: transform 0.1s ease;
+  transition: transform 0.08s ease;
 }
 
 .btn-primary {
@@ -797,5 +832,5 @@ html, body {
 
 .btn-primary:active,
 .btn-secondary:active {
-  transform: translateY(2px);
+  transform: translate3d(0, 2px, 0);
 }

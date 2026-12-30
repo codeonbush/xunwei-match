@@ -43,41 +43,66 @@ class XunweiGame {
     this.elCountUndo = document.getElementById('count-undo');
     this.elCountShuffle = document.getElementById('count-shuffle');
 
+    this.btnBgm = document.getElementById('btn-bgm');
     this.btnSound = document.getElementById('btn-sound');
     this.btnHelp = document.getElementById('btn-help');
     this.btnRestart = document.getElementById('btn-restart');
 
     this.state = null;
+    this.tileMap = new Map();
+
+    // Persistent DOM caches (zero full-board rebuilds on click!)
+    this.boardEls = new Map();        // tileId -> HTMLElement on main board
+    this.boardBlocked = new Map();    // tileId -> boolean
+    this.dockEls = new Map();         // tileId -> .dock-item HTMLElement
+
     this.clearingIds = new Set();
-    this.enteringIds = new Set();
-    this.busyLock = false;
+    this.pendingLandIds = new Set();
     this.timerInterval = null;
     this.toastTimer = null;
     this.comboTimer = null;
+    this.saveDebounceTimer = null;
     this.comboCount = 0;
     this.lastMatchAt = 0;
 
     this.bindEvents();
-    this.updateSoundIcon();
+    this.updateAudioIcons();
 
     if (!this.loadSavedGame()) {
       this.startNewGame();
       this.showWelcomeOnce();
     } else {
-      this.renderAll();
+      this.rebuildTileMap();
+      this.mountFullScene();
       this.startTimer();
       this.showToast('已为你恢复上次的对局进度');
     }
   }
 
   bindEvents() {
+    // Unlock Web Audio & begin cozy BGM on the very first tap anywhere
+    const unlockAudio = () => {
+      sound.unlockAndStartBgm();
+      document.removeEventListener('pointerdown', unlockAudio, true);
+    };
+    document.addEventListener('pointerdown', unlockAudio, true);
+
     this.btnMoveOut.addEventListener('click', () => this.useMoveOut());
     this.btnUndo.addEventListener('click', () => this.useUndo());
     this.btnShuffle.addEventListener('click', () => this.useShuffle());
 
+    this.btnBgm.addEventListener('click', () => {
+      sound.unlockAndStartBgm();
+      const on = sound.toggleBgm();
+      this.updateAudioIcons();
+      this.showToast(on ? '背景音乐已开启' : '背景音乐已关闭');
+    });
+
     this.btnSound.addEventListener('click', () => {
-      sound.toggle();
-      this.updateSoundIcon();
+      sound.unlockAndStartBgm();
+      const on = sound.toggleSfx();
+      this.updateAudioIcons();
+      this.showToast(on ? '按键音效已开启' : '按键音效已关闭');
     });
 
     this.btnHelp.addEventListener('click', () => this.showHelpModal());
@@ -91,28 +116,44 @@ class XunweiGame {
       }
     });
 
-    // Pause timer when tab hidden (family members switching to WeChat!)
+    // Pause timer & BGM cleanly when switching to WeChat / locking screen
     document.addEventListener('visibilitychange', () => {
-      if (!this.state || this.state.status !== 'playing') return;
       if (document.hidden) {
-        this.saveGame();
+        this.saveGameNow();
         this.stopTimer();
+        sound.pauseBgm();
       } else {
-        this.startTimer();
+        if (this.state && this.state.status === 'playing') {
+          this.startTimer();
+        }
+        sound.resumeBgm();
       }
     });
   }
 
-  updateSoundIcon() {
-    this.btnSound.textContent = sound.enabled ? '🔊' : '🔇';
+  updateAudioIcons() {
+    this.btnBgm.classList.toggle('muted', !sound.bgmEnabled);
+    this.btnSound.textContent = sound.sfxEnabled ? '🔊' : '🔇';
+    this.btnSound.classList.toggle('muted', !sound.sfxEnabled);
+  }
+
+  rebuildTileMap() {
+    this.tileMap.clear();
+    if (!this.state) return;
+    for (const t of this.state.tiles) {
+      this.tileMap.set(t.id, t);
+    }
+  }
+
+  getTileById(id) {
+    return this.tileMap.get(id);
   }
 
   startNewGame(seed = Date.now()) {
     this.stopTimer();
     this.closeModal();
     this.clearingIds.clear();
-    this.enteringIds.clear();
-    this.busyLock = false;
+    this.pendingLandIds.clear();
     this.comboCount = 0;
 
     const { seed: actualSeed, tiles } = generateLevel(seed);
@@ -120,7 +161,7 @@ class XunweiGame {
       version: 1,
       seed: actualSeed,
       tiles,
-      dock: [], // array of tile ids
+      dock: [],
       props: {
         moveOut: 2,
         undo: 2,
@@ -131,24 +172,29 @@ class XunweiGame {
       revived: false,
       lastMove: null,
       elapsedSec: 0,
-      status: 'playing' // 'playing' | 'revive' | 'won' | 'lost'
+      status: 'playing'
     };
 
-    this.saveGame();
-    this.renderAll();
+    this.rebuildTileMap();
+    this.saveGameNow();
+    this.mountFullScene();
     this.startTimer();
   }
 
-  getTileById(id) {
-    return this.state.tiles.find((t) => t.id === id);
-  }
-
   getClearedCount() {
-    return this.state.tiles.filter((t) => t.removed).length;
+    let n = 0;
+    for (const t of this.state.tiles) {
+      if (t.removed) n++;
+    }
+    return n;
   }
 
   getRemainingCount() {
     return TOTAL_TILES - this.getClearedCount();
+  }
+
+  getEffectiveDockIds() {
+    return this.state.dock.filter((id) => !this.clearingIds.has(id));
   }
 
   startTimer() {
@@ -158,8 +204,8 @@ class XunweiGame {
       if (this.state && this.state.status === 'playing' && !document.hidden) {
         this.state.elapsedSec += 1;
         this.updateTimerDisplay();
-        if (this.state.elapsedSec % 10 === 0) {
-          this.saveGame();
+        if (this.state.elapsedSec % 15 === 0) {
+          this.saveGameDebounced();
         }
       }
     }, 1000);
@@ -189,11 +235,21 @@ class XunweiGame {
     this.elTimer.textContent = this.formatTime(this.state ? this.state.elapsedSec : 0);
   }
 
-  saveGame() {
+  // Debounce localStorage JSON serialization so fast tapping never blocks the main thread!
+  saveGameDebounced() {
+    clearTimeout(this.saveDebounceTimer);
+    this.saveDebounceTimer = setTimeout(() => this.saveGameNow(), 450);
+  }
+
+  saveGameNow() {
+    clearTimeout(this.saveDebounceTimer);
     if (!this.state) return;
     try {
       if (this.state.status === 'playing') {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+        // Persist cleanly without transient clearingIds
+        const cleanDock = this.state.dock.filter((id) => !this.clearingIds.has(id));
+        const snapshot = { ...this.state, dock: cleanDock };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
       } else {
         localStorage.removeItem(SAVE_KEY);
       }
@@ -236,11 +292,10 @@ class XunweiGame {
     return rec;
   }
 
-  /**
-   * Handle clicking a tile from the board, blind stacks, or staging area
-   */
-  handleTileClick(tileId, sourceEl) {
-    if (!this.state || this.state.status !== 'playing' || this.busyLock) return;
+  /* ==================== Core Gameplay (Zero-Lag, Non-Blocking) ==================== */
+
+  handleTileTap(tileId, sourceEl) {
+    if (!this.state || this.state.status !== 'playing') return;
 
     const tile = this.getTileById(tileId);
     if (!tile || tile.removed || tile.zone === 'dock') return;
@@ -256,14 +311,15 @@ class XunweiGame {
       return;
     }
 
-    if (this.state.dock.length >= DOCK_CAPACITY) return;
+    // Check capacity against non-clearing dock tiles (allows instant continuous tapping!)
+    if (this.getEffectiveDockIds().length >= DOCK_CAPACITY) return;
 
     sound.playTap();
 
-    // Capture source rect for smooth flight animation
     const startRect = sourceEl ? sourceEl.getBoundingClientRect() : null;
+    const prevZone = tile.zone;
 
-    // Record undo snapshot before modifying tile
+    // Save undo record
     this.state.lastMove = {
       tileId: tile.id,
       prevZone: tile.zone,
@@ -275,7 +331,7 @@ class XunweiGame {
       prevStagingStack: tile.stagingStack
     };
 
-    // Move tile into dock grouped next to same type
+    // Move tile into dock grouped next to matching siblings
     tile.zone = 'dock';
     tile.stagingCol = -1;
     tile.stagingStack = -1;
@@ -283,34 +339,50 @@ class XunweiGame {
     const insertIdx = this.findDockInsertIndex(tile.type);
     this.state.dock.splice(insertIdx, 0, tile.id);
 
-    this.enteringIds.add(tile.id);
-    setTimeout(() => this.enteringIds.delete(tile.id), 220);
-
-    // Render updated board & dock
-    this.renderAll();
-
-    // Launch quick visual flight ghost from source to target dock slot
+    // Mark tile pending flight landing so dock slot stays hidden during 165ms flight
     if (startRect) {
-      const targetSlotEl = this.elDockTiles.children[insertIdx];
-      if (targetSlotEl) {
-        this.animateTileFlight(tile.type, startRect, targetSlotEl.getBoundingClientRect());
-      }
+      this.pendingLandIds.add(tile.id);
     }
 
-    // Check for match-3
+    // Incremental zero-rebuild DOM sync!
+    const nextBlocked = computeBlockedSet(this.state.tiles);
+    if (prevZone === 'board') {
+      this.syncBoardDiff(nextBlocked);
+    } else if (prevZone === 'left') {
+      this.renderBlindStack('left', this.elLeftStack, this.elLeftCount, nextBlocked);
+    } else if (prevZone === 'right') {
+      this.renderBlindStack('right', this.elRightStack, this.elRightCount, nextBlocked);
+    } else if (prevZone === 'staging') {
+      this.renderStaging(nextBlocked);
+    }
+
+    this.syncDockDom();
+
+    // Launch GPU-composited flight animation from source to exact target dock slot
+    if (startRect) {
+      const visualSlot = this.getVisualDockSlot(tile.id);
+      const targetRect = this.getDockSlotRect(visualSlot);
+      this.animateTileFlight(tile.id, tile.type, startRect, targetRect);
+    }
+
+    // Check for match-3 (excluding tiles already clearing)
     const matchIds = this.findMatchTriple();
     if (matchIds) {
       this.triggerMatchClear(matchIds);
     } else {
-      // Warning tone when 6 slots filled
-      if (this.state.dock.length === DOCK_CAPACITY - 1) {
+      const effectiveLen = this.getEffectiveDockIds().length;
+      if (effectiveLen === DOCK_CAPACITY - 1) {
         sound.playDanger();
       }
-      // Check loss / revive condition
-      if (this.state.dock.length >= DOCK_CAPACITY) {
-        this.handleDockFull();
+      if (effectiveLen >= DOCK_CAPACITY) {
+        // Brief pause so the 7th tile finishes flying into the tray before showing revive modal
+        setTimeout(() => {
+          if (this.state.status === 'playing' && this.getEffectiveDockIds().length >= DOCK_CAPACITY && !this.findMatchTriple()) {
+            this.handleDockFull();
+          }
+        }, 190);
       } else {
-        this.saveGame();
+        this.saveGameDebounced();
       }
     }
   }
@@ -318,10 +390,18 @@ class XunweiGame {
   findDockInsertIndex(type) {
     let lastSame = -1;
     for (let i = 0; i < this.state.dock.length; i++) {
-      const t = this.getTileById(this.state.dock[i]);
+      const id = this.state.dock[i];
+      if (this.clearingIds.has(id)) continue;
+      const t = this.getTileById(id);
       if (t && t.type === type) lastSame = i;
     }
-    return lastSame === -1 ? this.state.dock.length : lastSame + 1;
+    if (lastSame !== -1) return lastSame + 1;
+    // Place after all non-clearing tiles (keeps active tiles cleanly packed left)
+    let insertAt = 0;
+    for (let i = 0; i < this.state.dock.length; i++) {
+      if (!this.clearingIds.has(this.state.dock[i])) insertAt = i + 1;
+    }
+    return insertAt;
   }
 
   findMatchTriple() {
@@ -340,8 +420,7 @@ class XunweiGame {
   }
 
   triggerMatchClear(matchIds) {
-    this.busyLock = true;
-    // Once a clear happens, undo is cleared so player can't resurrect vanished tiles
+    // Non-blocking: player can immediately keep tapping next tiles!
     this.state.lastMove = null;
     matchIds.forEach((id) => this.clearingIds.add(id));
 
@@ -353,19 +432,24 @@ class XunweiGame {
     }
     this.lastMatchAt = now;
 
-    // Slight delay so the 3rd tile visibly arrives before popping
+    // Wait just until the 3rd tile lands (~155ms), then pop & sparkle!
     setTimeout(() => {
+      if (!this.state) return;
       sound.playMatch(this.comboCount);
-      this.renderDock();
 
-      // Emit sparkle bursts at matched dock tiles
       matchIds.forEach((id) => {
-        const el = this.elDockTiles.querySelector(`[data-tile-id="${id}"]`);
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          const tile = this.getTileById(id);
-          const color = tile ? TILE_TYPE_MAP[tile.type].accent : '#f4b740';
-          this.spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, color);
+        this.pendingLandIds.delete(id);
+        const itemEl = this.dockEls.get(id);
+        if (itemEl) {
+          const inner = itemEl.firstElementChild;
+          if (inner) {
+            inner.classList.remove('pending-land', 'landed');
+            inner.classList.add('matching');
+            const rect = inner.getBoundingClientRect();
+            const tile = this.getTileById(id);
+            const color = tile ? TILE_TYPE_MAP[tile.type].accent : '#f4b740';
+            this.spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, color);
+          }
         }
       });
 
@@ -374,6 +458,7 @@ class XunweiGame {
       }
 
       setTimeout(() => {
+        if (!this.state) return;
         matchIds.forEach((id) => {
           this.clearingIds.delete(id);
           const t = this.getTileById(id);
@@ -383,37 +468,40 @@ class XunweiGame {
           }
         });
         this.state.dock = this.state.dock.filter((id) => !matchIds.includes(id));
-        this.busyLock = false;
-        this.renderAll();
+
+        // Smoothly slide remaining dock tiles together & update HUD
+        this.syncDockDom();
+        this.renderHud();
 
         if (this.getRemainingCount() === 0) {
           this.handleVictory();
         } else {
-          this.saveGame();
+          this.saveGameDebounced();
         }
-      }, 250);
-    }, 110);
+      }, 230);
+    }, 155);
   }
 
-  /**
-   * Prop 1: Move first 3 dock tiles to staging area
-   */
+  /* ==================== Props ==================== */
+
   useMoveOut(isRevive = false) {
-    if (!this.state || this.busyLock) return;
+    if (!this.state) return;
     if (!isRevive && this.state.status !== 'playing') return;
     if (!isRevive && this.state.props.moveOut <= 0) {
       this.showToast('移出道具已用完');
       return;
     }
-    if (this.state.dock.length === 0) {
+
+    const activeDock = this.getEffectiveDockIds();
+    if (activeDock.length === 0) {
       this.showToast('卡槽为空，无需移出');
       return;
     }
 
-    const count = Math.min(3, this.state.dock.length);
-    const movingIds = this.state.dock.splice(0, count);
+    const count = Math.min(3, activeDock.length);
+    const movingIds = activeDock.slice(0, count);
+    this.state.dock = this.state.dock.filter((id) => !movingIds.includes(id));
 
-    // Find current max stack height per staging column
     const colHeights = [0, 0, 0];
     for (const t of this.state.tiles) {
       if (t.zone === 'staging' && !t.removed) {
@@ -422,6 +510,7 @@ class XunweiGame {
     }
 
     movingIds.forEach((id, idx) => {
+      this.pendingLandIds.delete(id);
       const t = this.getTileById(id);
       if (!t) return;
       t.zone = 'staging';
@@ -435,23 +524,24 @@ class XunweiGame {
       this.state.propsUsed += 1;
     }
     this.state.lastMove = null;
+
     sound.playProp();
-    this.renderAll();
-    this.saveGame();
+    const blocked = computeBlockedSet(this.state.tiles);
+    this.renderStaging(blocked);
+    this.syncDockDom();
+    this.renderProps();
+    this.saveGameNow();
     this.showToast(isRevive ? '已复活！前 3 张牌移至暂存区' : `已移出 ${count} 张牌到暂存区`);
   }
 
-  /**
-   * Prop 2: Undo last tile click
-   */
   useUndo() {
-    if (!this.state || this.state.status !== 'playing' || this.busyLock) return;
+    if (!this.state || this.state.status !== 'playing') return;
     if (this.state.props.undo <= 0) {
       this.showToast('撤回道具已用完');
       return;
     }
     const move = this.state.lastMove;
-    if (!move) {
+    if (!move || this.clearingIds.has(move.tileId)) {
       this.showToast('当前没有可撤回的一步');
       return;
     }
@@ -465,6 +555,7 @@ class XunweiGame {
     const tile = this.getTileById(move.tileId);
     if (!tile) return;
 
+    this.pendingLandIds.delete(tile.id);
     this.state.dock.splice(dockPos, 1);
     tile.zone = move.prevZone;
     tile.x = move.prevX;
@@ -479,16 +570,24 @@ class XunweiGame {
     this.state.lastMove = null;
 
     sound.playProp();
-    this.renderAll();
-    this.saveGame();
+    const blocked = computeBlockedSet(this.state.tiles);
+    if (tile.zone === 'board') {
+      this.syncBoardDiff(blocked);
+    } else if (tile.zone === 'left') {
+      this.renderBlindStack('left', this.elLeftStack, this.elLeftCount, blocked);
+    } else if (tile.zone === 'right') {
+      this.renderBlindStack('right', this.elRightStack, this.elRightCount, blocked);
+    } else if (tile.zone === 'staging') {
+      this.renderStaging(blocked);
+    }
+    this.syncDockDom();
+    this.renderProps();
+    this.saveGameNow();
     this.showToast('已撤回上一步');
   }
 
-  /**
-   * Prop 3: Shuffle tile types across remaining board & blind-stack tiles
-   */
   useShuffle() {
-    if (!this.state || this.state.status !== 'playing' || this.busyLock) return;
+    if (!this.state || this.state.status !== 'playing') return;
     if (this.state.props.shuffle <= 0) {
       this.showToast('洗牌道具已用完');
       return;
@@ -503,8 +602,7 @@ class XunweiGame {
       return;
     }
 
-    // Stratified depth-preserving shuffle: keeps wave balance fair while genuinely refreshing
-    // the playable top & mid layers so洗牌 always helps without scattering triples to the bottom.
+    // Stratified depth-preserving shuffle
     const getElev = (s) => {
       if (s.zone === 'left' || s.zone === 'right') return 0.22 + (s.layer / 23) * 0.82;
       if (s.x === 0 || s.x === 12) return 0.08 + (s.layer / 7) * 0.92;
@@ -525,8 +623,23 @@ class XunweiGame {
     this.state.lastMove = null;
 
     sound.playShuffle();
-    this.renderAll(true);
-    this.saveGame();
+
+    // Update SVG icons in-place on existing board DOM nodes + pop animation
+    for (const [id, el] of this.boardEls.entries()) {
+      const tile = this.getTileById(id);
+      if (tile) {
+        el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
+        el.classList.remove('shuffling');
+        void el.offsetWidth;
+        el.classList.add('shuffling');
+      }
+    }
+
+    const blocked = computeBlockedSet(this.state.tiles);
+    this.renderBlindStack('left', this.elLeftStack, this.elLeftCount, blocked, true);
+    this.renderBlindStack('right', this.elRightStack, this.elRightCount, blocked, true);
+    this.renderProps();
+    this.saveGameNow();
     this.showToast('已重新洗牌！');
   }
 
@@ -539,7 +652,7 @@ class XunweiGame {
     } else {
       this.state.status = 'lost';
       this.stopTimer();
-      this.saveGame();
+      this.saveGameNow();
       this.showLossModal();
     }
   }
@@ -547,24 +660,96 @@ class XunweiGame {
   handleVictory() {
     this.state.status = 'won';
     this.stopTimer();
-    this.saveGame();
+    this.saveGameNow();
     sound.playWin();
     this.spawnConfetti();
     const record = this.saveWinRecord(this.state.elapsedSec);
-    setTimeout(() => this.showWinModal(record), 350);
+    setTimeout(() => this.showWinModal(record), 320);
   }
 
-  /* ==================== Rendering ==================== */
+  /* ==================== Zero-Rebuild Persistent Rendering ==================== */
 
-  renderAll(animateShuffle = false) {
+  mountFullScene() {
     const blocked = computeBlockedSet(this.state.tiles);
     this.renderHud();
-    this.renderBoard(blocked, animateShuffle);
-    this.renderBlindStack('left', this.elLeftStack, this.elLeftCount, blocked, animateShuffle);
-    this.renderBlindStack('right', this.elRightStack, this.elRightCount, blocked, animateShuffle);
+    this.mountBoardInitial(blocked);
+    this.renderBlindStack('left', this.elLeftStack, this.elLeftCount, blocked);
+    this.renderBlindStack('right', this.elRightStack, this.elRightCount, blocked);
     this.renderStaging(blocked);
-    this.renderDock();
+
+    // Clear & mount persistent dock
+    this.dockEls.clear();
+    this.elDockTiles.innerHTML = '';
+    this.syncDockDom();
     this.renderProps();
+  }
+
+  createBoardTileEl(tile, isBlocked) {
+    const el = document.createElement('div');
+    el.className = isBlocked ? 'tile blocked' : 'tile';
+    el.dataset.tileId = tile.id;
+    el.style.left = `calc(${tile.x} * var(--u))`;
+    const liftPx = (tile.x === 0 || tile.x === 12) ? tile.layer * 1.35 : tile.layer * 0.85;
+    el.style.top = `calc(${tile.y} * var(--u) + 9px - ${liftPx.toFixed(1)}px)`;
+    el.style.zIndex = String(10 + tile.layer * 2);
+    el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      this.handleTileTap(tile.id, el);
+    });
+    return el;
+  }
+
+  mountBoardInitial(blocked) {
+    this.boardEls.clear();
+    this.boardBlocked.clear();
+    this.elBoard.innerHTML = '';
+
+    const boardTiles = this.state.tiles
+      .filter((t) => !t.removed && t.zone === 'board')
+      .sort((a, b) => a.layer - b.layer || a.y - b.y || a.x - b.x);
+
+    const frag = document.createDocumentFragment();
+    for (const tile of boardTiles) {
+      const isBlocked = blocked.has(tile.id);
+      const el = this.createBoardTileEl(tile, isBlocked);
+      this.boardEls.set(tile.id, el);
+      this.boardBlocked.set(tile.id, isBlocked);
+      frag.appendChild(el);
+    }
+    this.elBoard.appendChild(frag);
+  }
+
+  /**
+   * Ultra-fast incremental board update: only touches the 1 removed/added tile
+   * and the 1-4 tiles whose blocked state flipped!
+   */
+  syncBoardDiff(blocked) {
+    // 1. Remove any DOM element whose tile is no longer on the board
+    for (const [id, el] of this.boardEls.entries()) {
+      const tile = this.getTileById(id);
+      if (!tile || tile.removed || tile.zone !== 'board') {
+        el.remove();
+        this.boardEls.delete(id);
+        this.boardBlocked.delete(id);
+      }
+    }
+
+    // 2. Add any tile that returned to board (Undo) & flip blocked classes only where changed
+    for (const tile of this.state.tiles) {
+      if (tile.removed || tile.zone !== 'board') continue;
+      const isBlocked = blocked.has(tile.id);
+      let el = this.boardEls.get(tile.id);
+      if (!el) {
+        el = this.createBoardTileEl(tile, isBlocked);
+        this.boardEls.set(tile.id, el);
+        this.boardBlocked.set(tile.id, isBlocked);
+        this.elBoard.appendChild(el);
+      } else if (this.boardBlocked.get(tile.id) !== isBlocked) {
+        el.classList.toggle('blocked', isBlocked);
+        this.boardBlocked.set(tile.id, isBlocked);
+      }
+    }
   }
 
   renderHud() {
@@ -577,31 +762,6 @@ class XunweiGame {
     this.updateTimerDisplay();
   }
 
-  renderBoard(blocked, animateShuffle = false) {
-    const boardTiles = this.state.tiles
-      .filter((t) => !t.removed && t.zone === 'board')
-      .sort((a, b) => a.layer - b.layer || a.y - b.y || a.x - b.x);
-
-    const frag = document.createDocumentFragment();
-    for (const tile of boardTiles) {
-      const el = document.createElement('div');
-      const isBlocked = blocked.has(tile.id);
-      el.className = `tile${isBlocked ? ' blocked' : ''}${animateShuffle ? ' shuffling' : ''}`;
-      el.dataset.tileId = tile.id;
-      el.style.left = `calc(${tile.x} * var(--u))`;
-      // Subtle 3D stack elevation so multi-layer stacks visibly show their depth
-      const liftPx = (tile.x === 0 || tile.x === 12) ? tile.layer * 1.35 : tile.layer * 0.85;
-      el.style.top = `calc(${tile.y} * var(--u) + 9px - ${liftPx.toFixed(1)}px)`;
-      el.style.zIndex = String(10 + tile.layer * 2);
-      el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
-      el.addEventListener('click', () => this.handleTileClick(tile.id, el));
-      frag.appendChild(el);
-    }
-
-    this.elBoard.innerHTML = '';
-    this.elBoard.appendChild(frag);
-  }
-
   renderBlindStack(zone, containerEl, badgeEl, blocked, animateShuffle = false) {
     const stackTiles = this.state.tiles
       .filter((t) => !t.removed && t.zone === zone)
@@ -612,20 +772,18 @@ class XunweiGame {
 
     if (stackTiles.length === 0) return;
 
-    // Render up to the top 10 visible fanned edges for crisp visual depth
     const visibleCount = Math.min(stackTiles.length, 10);
     const startIdx = stackTiles.length - visibleCount;
     const frag = document.createDocumentFragment();
 
     for (let i = startIdx; i < stackTiles.length; i++) {
       const tile = stackTiles[i];
-      const depthFromTop = stackTiles.length - 1 - i; // 0 = top card
+      const depthFromTop = stackTiles.length - 1 - i;
       const isBlocked = blocked.has(tile.id);
       const el = document.createElement('div');
       el.className = `tile${isBlocked ? ' blocked' : ''}${animateShuffle && !isBlocked ? ' shuffling' : ''}`;
       el.dataset.tileId = tile.id;
 
-      // Fan cards gently outward toward the edge; top card sits cleanly on the inner side
       const offsetPx = (visibleCount - 1 - depthFromTop) * 3.5;
       if (zone === 'left') {
         el.style.left = `${offsetPx}px`;
@@ -634,7 +792,10 @@ class XunweiGame {
       }
       el.style.zIndex = String(2 + (visibleCount - depthFromTop));
       el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
-      el.addEventListener('click', () => this.handleTileClick(tile.id, el));
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button && e.button !== 0) return;
+        this.handleTileTap(tile.id, el);
+      });
       frag.appendChild(el);
     }
 
@@ -644,7 +805,6 @@ class XunweiGame {
   renderStaging(blocked) {
     const cols = this.elStagingSlots.querySelectorAll('.staging-slot');
     cols.forEach((slotEl, colIdx) => {
-      // Remove existing tile nodes, preserve placeholder span
       slotEl.querySelectorAll('.tile').forEach((n) => n.remove());
 
       const colTiles = this.state.tiles
@@ -659,39 +819,93 @@ class XunweiGame {
         const el = document.createElement('div');
         el.className = `tile${isBlocked ? ' blocked' : ''}`;
         el.dataset.tileId = tile.id;
-        // Slight vertical stack offset so stacked moved-out cards remain visibly layered
         const yOffset = Math.max(-10, -idx * 4);
         el.style.top = `${2 + yOffset}px`;
         el.style.zIndex = String(5 + idx);
         el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
-        el.addEventListener('click', () => this.handleTileClick(tile.id, el));
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button && e.button !== 0) return;
+          this.handleTileTap(tile.id, el);
+        });
         slotEl.appendChild(el);
       });
     });
   }
 
-  renderDock() {
-    this.elDockTiles.innerHTML = '';
-    const frag = document.createDocumentFragment();
+  getVisualDockSlot(tileId) {
+    if (this.state.dock.length <= DOCK_CAPACITY) {
+      return Math.max(0, this.state.dock.indexOf(tileId));
+    }
+    // When rapid tapping during an active match-3 pop pushes total length > 7,
+    // pack active non-clearing tiles cleanly into slots 0..6 so nothing overflows the tray.
+    const activeIds = this.getEffectiveDockIds();
+    const activeIdx = activeIds.indexOf(tileId);
+    if (activeIdx !== -1) return Math.min(activeIdx, DOCK_CAPACITY - 1);
+    return Math.min(Math.max(0, this.state.dock.indexOf(tileId)), DOCK_CAPACITY - 1);
+  }
 
-    for (const id of this.state.dock) {
-      const tile = this.getTileById(id);
-      if (!tile) continue;
-      const el = document.createElement('div');
-      let cls = 'dock-tile';
-      if (this.clearingIds.has(id)) cls += ' matching';
-      else if (this.enteringIds.has(id)) cls += ' entering';
-      el.className = cls;
-      el.dataset.tileId = id;
-      el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
-      frag.appendChild(el);
+  /**
+   * Persistent GPU-sliding dock: existing items smoothly glide horizontally
+   * via transform: translate3d(calc(var(--slot) * 100%), 0, 0) whenever slots shift!
+   */
+  syncDockDom() {
+    const activeSet = new Set(this.state.dock);
+
+    // 1. Remove elements no longer in dock
+    for (const [id, itemEl] of this.dockEls.entries()) {
+      if (!activeSet.has(id)) {
+        itemEl.remove();
+        this.dockEls.delete(id);
+      }
     }
 
-    this.elDockTiles.appendChild(frag);
+    // 2. Position each dock tile by its visual slot (always bounded 0..6)
+    const overflow = this.state.dock.length > DOCK_CAPACITY;
+    let activeSlotCursor = 0;
 
-    // Toggle danger pulse at 6+ active tiles
-    const effectiveLen = this.state.dock.filter((id) => !this.clearingIds.has(id)).length;
+    this.state.dock.forEach((id, idx) => {
+      const tile = this.getTileById(id);
+      if (!tile) return;
+
+      const isClearing = this.clearingIds.has(id);
+      let visualSlot = idx;
+      if (overflow) {
+        if (!isClearing) {
+          visualSlot = Math.min(activeSlotCursor++, DOCK_CAPACITY - 1);
+        } else {
+          // Keep popping tiles frozen at their previous slot
+          const existing = this.dockEls.get(id);
+          visualSlot = existing ? Number(existing.style.getPropertyValue('--slot') || Math.min(idx, DOCK_CAPACITY - 1)) : Math.min(idx, DOCK_CAPACITY - 1);
+        }
+      }
+
+      let itemEl = this.dockEls.get(id);
+      if (!itemEl) {
+        itemEl = document.createElement('div');
+        itemEl.className = 'dock-item';
+        itemEl.style.setProperty('--slot', String(visualSlot));
+
+        const inner = document.createElement('div');
+        inner.className = this.pendingLandIds.has(id) ? 'dock-tile pending-land' : 'dock-tile';
+        inner.dataset.tileId = id;
+        inner.innerHTML = TILE_TYPE_MAP[tile.type].svg;
+        itemEl.appendChild(inner);
+
+        this.elDockTiles.appendChild(itemEl);
+        this.dockEls.set(id, itemEl);
+      } else if (!isClearing) {
+        itemEl.style.setProperty('--slot', String(visualSlot));
+      }
+    });
+
+    const effectiveLen = this.getEffectiveDockIds().length;
     this.elDockTray.classList.toggle('danger', effectiveLen >= DOCK_CAPACITY - 1);
+  }
+
+  getDockSlotRect(slotIdx) {
+    const bgSlots = this.elDockTray.querySelectorAll('.dock-bg-slot');
+    const targetSlot = bgSlots[Math.min(slotIdx, DOCK_CAPACITY - 1)];
+    return targetSlot ? targetSlot.getBoundingClientRect() : this.elDockTray.getBoundingClientRect();
   }
 
   renderProps() {
@@ -704,48 +918,60 @@ class XunweiGame {
     this.btnShuffle.disabled = this.state.props.shuffle <= 0;
   }
 
-  /* ==================== Animations & FX ==================== */
+  /* ==================== Pure GPU Transform Animations & FX ==================== */
 
-  animateTileFlight(type, fromRect, toRect) {
+  animateTileFlight(tileId, type, fromRect, toRect) {
     const ghost = document.createElement('div');
     ghost.className = 'flying-tile';
     ghost.innerHTML = TILE_TYPE_MAP[type].svg;
-    ghost.style.left = `${fromRect.left}px`;
-    ghost.style.top = `${fromRect.top}px`;
     ghost.style.width = `${fromRect.width}px`;
     ghost.style.height = `${fromRect.height}px`;
+    ghost.style.transform = `translate3d(${fromRect.left}px, ${fromRect.top}px, 0) scale(1, 1)`;
     this.elFx.appendChild(ghost);
 
+    const sx = toRect.width / fromRect.width;
+    const sy = toRect.height / fromRect.height;
+
+    // Force single frame commit before launching GPU transform glide
     requestAnimationFrame(() => {
-      ghost.style.left = `${toRect.left}px`;
-      ghost.style.top = `${toRect.top}px`;
-      ghost.style.width = `${toRect.width}px`;
-      ghost.style.height = `${toRect.height}px`;
+      requestAnimationFrame(() => {
+        ghost.style.transform = `translate3d(${toRect.left}px, ${toRect.top}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      });
     });
 
-    setTimeout(() => ghost.remove(), 190);
+    setTimeout(() => {
+      ghost.remove();
+      if (this.pendingLandIds.has(tileId)) {
+        this.pendingLandIds.delete(tileId);
+        const itemEl = this.dockEls.get(tileId);
+        if (itemEl && itemEl.firstElementChild) {
+          itemEl.firstElementChild.classList.remove('pending-land');
+          itemEl.firstElementChild.classList.add('landed');
+        }
+      }
+    }, 165);
   }
 
   spawnSparkles(x, y, accentColor) {
     const colors = [accentColor, '#ffd43b', '#fff4cc', '#74c67a'];
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       const p = document.createElement('span');
       p.className = 'sparkle';
-      const angle = (Math.PI * 2 * i) / 9 + (Math.random() - 0.5) * 0.4;
-      const dist = 24 + Math.random() * 28;
+      const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
+      const dist = 22 + Math.random() * 24;
       p.style.left = `${x}px`;
       p.style.top = `${y}px`;
       p.style.background = colors[i % colors.length];
       p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
       p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
       this.elFx.appendChild(p);
-      setTimeout(() => p.remove(), 550);
+      setTimeout(() => p.remove(), 480);
     }
   }
 
   spawnConfetti() {
     const colors = ['#ff6b6b', '#ffd43b', '#51cf66', '#4dabf7', '#ff8fab', '#ffa94d'];
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 60; i++) {
       const c = document.createElement('span');
       c.className = 'confetti';
       c.style.left = `${Math.random() * 100}vw`;
@@ -765,7 +991,7 @@ class XunweiGame {
     clearTimeout(this.comboTimer);
     this.comboTimer = setTimeout(() => {
       this.elCombo.classList.remove('show');
-    }, 1100);
+    }, 1000);
   }
 
   showToast(message) {
@@ -774,7 +1000,7 @@ class XunweiGame {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.elToast.classList.remove('show');
-    }, 2000);
+    }, 1900);
   }
 
   /* ==================== Modals & Family Sharing ==================== */
@@ -818,7 +1044,7 @@ class XunweiGame {
           <li><strong>三消规则</strong>：点击亮着的美食牌放入下方 7 格木槽，凑齐 <strong>3 张相同图案</strong>即可消除。</li>
           <li><strong>层层挑战</strong>：本关共 <strong>360 张牌</strong>（12 层主牌堆 + 左右盲盒牌堆），预计单局 15～20 分钟，需要提前观察下层牌面！</li>
           <li><strong>善用道具</strong>：每局配有 <strong>移出3张、撤回一步、随机洗牌</strong> 各 2 次，以及 <strong>1 次免费复活</strong>。</li>
-          <li><strong>自动存档</strong>：切出去回消息再回来，进度和计时都会自动保留。</li>
+          <li><strong>各自独立存档</strong>：进度保存在各自手机本地，切出去回消息再回来也不会丢失；右上角可随时开关背景音乐 🎵 和音效 🔊。</li>
         </ul>
       `,
       actions: [
@@ -954,7 +1180,6 @@ class XunweiGame {
       }
     } catch (_) {}
 
-    // Fallback for older iOS Safari / WeChat webview
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.position = 'fixed';
