@@ -1,24 +1,31 @@
 import { TILE_TYPE_MAP } from './icons.js';
+import { DISHES, DISH_MAP, THEMES, getChefTitle } from './dishes.js';
 import { sound } from './audio.js';
 import {
-  TOTAL_TILES,
+  LEVEL_CONFIGS,
+  getLevelConfig,
+  getTileElevation,
   computeBlockedSet,
   generateLevel,
   shuffleArray
 } from './level.js';
 
-const SAVE_KEY = 'xunwei_match_save_v1';
-const RECORD_KEY = 'xunwei_match_record_v1';
+const SAVE_KEY = 'xunwei_match_save_v3';
+const PROGRESS_KEY = 'xunwei_progress_v3';
+const LEGACY_RECORD_KEY = 'xunwei_match_record_v1';
 const DOCK_CAPACITY = 7;
 
 class XunweiGame {
   constructor() {
     // DOM refs
     this.elBoard = document.getElementById('board-stage');
+    this.elLeftGroup = document.getElementById('left-group');
+    this.elRightGroup = document.getElementById('right-group');
     this.elLeftStack = document.getElementById('left-stack');
     this.elRightStack = document.getElementById('right-stack');
     this.elLeftCount = document.getElementById('left-count');
     this.elRightCount = document.getElementById('right-count');
+    this.elStackHint = document.getElementById('stack-center-hint');
     this.elStagingSlots = document.getElementById('staging-slots');
     this.elDockTray = document.getElementById('dock-tray');
     this.elDockTiles = document.getElementById('dock-tiles');
@@ -30,11 +37,22 @@ class XunweiGame {
     this.elFx = document.getElementById('fx-layer');
     this.elToast = document.getElementById('toast');
 
+    this.btnLevelPill = document.getElementById('btn-level-pill');
+    this.elLevelPillText = document.getElementById('level-pill-text');
+    this.btnTitlePill = document.getElementById('btn-title-pill');
+    this.elChefTitleText = document.getElementById('chef-title-text');
+    this.elTotalStarsText = document.getElementById('total-stars-text');
+
     this.elModalBackdrop = document.getElementById('modal-backdrop');
     this.elModalEmoji = document.getElementById('modal-emoji');
     this.elModalTitle = document.getElementById('modal-title');
     this.elModalBody = document.getElementById('modal-body');
     this.elModalActions = document.getElementById('modal-actions');
+
+    this.elHubBackdrop = document.getElementById('hub-backdrop');
+    this.elHubSubtitle = document.getElementById('hub-subtitle');
+    this.elHubContent = document.getElementById('hub-content');
+    this.btnHubClose = document.getElementById('btn-hub-close');
 
     this.btnMoveOut = document.getElementById('prop-moveout');
     this.btnUndo = document.getElementById('prop-undo');
@@ -43,18 +61,20 @@ class XunweiGame {
     this.elCountUndo = document.getElementById('count-undo');
     this.elCountShuffle = document.getElementById('count-shuffle');
 
+    this.btnHub = document.getElementById('btn-hub');
     this.btnBgm = document.getElementById('btn-bgm');
     this.btnSound = document.getElementById('btn-sound');
     this.btnHelp = document.getElementById('btn-help');
     this.btnRestart = document.getElementById('btn-restart');
 
+    this.progress = this.loadProgress();
+    this.applyTheme(this.progress.theme || 'matcha');
+
     this.state = null;
     this.tileMap = new Map();
-
-    // Persistent DOM caches (zero full-board rebuilds on click!)
-    this.boardEls = new Map();        // tileId -> HTMLElement on main board
-    this.boardBlocked = new Map();    // tileId -> boolean
-    this.dockEls = new Map();         // tileId -> .dock-item HTMLElement
+    this.boardEls = new Map();
+    this.boardBlocked = new Map();
+    this.dockEls = new Map();
 
     this.clearingIds = new Set();
     this.pendingLandIds = new Set();
@@ -64,23 +84,85 @@ class XunweiGame {
     this.saveDebounceTimer = null;
     this.comboCount = 0;
     this.lastMatchAt = 0;
+    this.activeHubTab = 'levels';
 
     this.bindEvents();
     this.updateAudioIcons();
+    this.renderProfileHeader();
 
     if (!this.loadSavedGame()) {
-      this.startNewGame();
+      const startLv = Math.min(this.progress.unlockedLevel, LEVEL_CONFIGS.length);
+      this.startNewGame(startLv);
       this.showWelcomeOnce();
     } else {
       this.rebuildTileMap();
       this.mountFullScene();
       this.startTimer();
-      this.showToast('已为你恢复上次的对局进度');
+      const cfg = getLevelConfig(this.state.levelId);
+      this.showToast(`已恢复第 ${cfg.id} 关「${cfg.name}」进度`);
     }
   }
 
+  /* ==================== Progress, Collectibles & Themes ==================== */
+
+  loadProgress() {
+    const fallback = {
+      unlockedLevel: 1,
+      levels: {}, // { [id]: { cleared: true, stars: 1..3, bestSec: number } }
+      theme: 'matcha'
+    };
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.unlockedLevel === 'number') {
+          return { ...fallback, ...parsed, levels: parsed.levels || {} };
+        }
+      }
+      // Graceful migration if player previously beat the v1/v2 single-level edition
+      const legacyRaw = localStorage.getItem(LEGACY_RECORD_KEY);
+      if (legacyRaw) {
+        const leg = JSON.parse(legacyRaw);
+        if (leg && leg.wins > 0) {
+          fallback.levels[4] = { cleared: true, stars: 2, bestSec: leg.bestSec || 960 };
+        }
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  saveProgress() {
+    try {
+      localStorage.setItem(PROGRESS_KEY, JSON.stringify(this.progress));
+    } catch (_) {}
+  }
+
+  getClearedLevelsCount() {
+    return Object.values(this.progress.levels).filter((r) => r && r.cleared).length;
+  }
+
+  getTotalStars() {
+    return Object.values(this.progress.levels).reduce((sum, r) => sum + ((r && r.stars) || 0), 0);
+  }
+
+  applyTheme(themeId) {
+    const valid = THEMES.find((t) => t.id === themeId) ? themeId : 'matcha';
+    document.body.dataset.theme = valid;
+    this.progress.theme = valid;
+    this.saveProgress();
+  }
+
+  renderProfileHeader() {
+    const cleared = this.getClearedLevelsCount();
+    const stars = this.getTotalStars();
+    const title = getChefTitle(cleared, stars);
+    this.elChefTitleText.textContent = title;
+    this.elTotalStarsText.textContent = String(stars);
+  }
+
+  /* ==================== Event Binding ==================== */
+
   bindEvents() {
-    // Unlock Web Audio & begin cozy BGM on the very first tap anywhere
     const unlockAudio = () => {
       sound.unlockAndStartBgm();
       document.removeEventListener('pointerdown', unlockAudio, true);
@@ -90,6 +172,22 @@ class XunweiGame {
     this.btnMoveOut.addEventListener('click', () => this.useMoveOut());
     this.btnUndo.addEventListener('click', () => this.useUndo());
     this.btnShuffle.addEventListener('click', () => this.useShuffle());
+
+    this.btnLevelPill.addEventListener('click', () => this.openHub('levels'));
+    this.btnTitlePill.addEventListener('click', () => this.openHub('dishes'));
+    this.btnHub.addEventListener('click', () => this.openHub('dishes'));
+    this.btnHubClose.addEventListener('click', () => this.closeHub());
+
+    this.elHubBackdrop.addEventListener('click', (e) => {
+      if (e.target === this.elHubBackdrop) this.closeHub();
+    });
+
+    document.querySelectorAll('.hub-tab').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        this.activeHubTab = tabBtn.dataset.tab;
+        this.renderHub();
+      });
+    });
 
     this.btnBgm.addEventListener('click', () => {
       sound.unlockAndStartBgm();
@@ -111,12 +209,11 @@ class XunweiGame {
       if (this.state && this.state.status === 'playing' && this.getClearedCount() > 0) {
         this.showConfirmRestartModal();
       } else {
-        this.startNewGame();
+        this.startNewGame(this.state ? this.state.levelId : 1);
         this.showToast('已重新发牌，祝你好运！');
       }
     });
 
-    // Pause timer & BGM cleanly when switching to WeChat / locking screen
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.saveGameNow();
@@ -149,27 +246,28 @@ class XunweiGame {
     return this.tileMap.get(id);
   }
 
-  startNewGame(seed = Date.now()) {
+  startNewGame(levelId = 1, seed = Date.now()) {
+    const cfg = getLevelConfig(levelId);
     this.stopTimer();
     this.closeModal();
+    this.closeHub();
     this.clearingIds.clear();
     this.pendingLandIds.clear();
     this.comboCount = 0;
 
-    const { seed: actualSeed, tiles } = generateLevel(seed);
+    const { seed: actualSeed, tiles, totalTiles } = generateLevel(cfg.id, seed);
     this.state = {
-      version: 1,
+      version: 3,
+      levelId: cfg.id,
+      totalTiles,
       seed: actualSeed,
       tiles,
       dock: [],
-      props: {
-        moveOut: 2,
-        undo: 2,
-        shuffle: 2
-      },
+      props: { ...cfg.props },
       propsUsed: 0,
-      revivesLeft: 1,
-      revived: false,
+      revivesTotal: cfg.revives,
+      revivesLeft: cfg.revives,
+      revivesUsed: 0,
       lastMove: null,
       elapsedSec: 0,
       status: 'playing'
@@ -190,7 +288,7 @@ class XunweiGame {
   }
 
   getRemainingCount() {
-    return TOTAL_TILES - this.getClearedCount();
+    return this.state.totalTiles - this.getClearedCount();
   }
 
   getEffectiveDockIds() {
@@ -235,7 +333,6 @@ class XunweiGame {
     this.elTimer.textContent = this.formatTime(this.state ? this.state.elapsedSec : 0);
   }
 
-  // Debounce localStorage JSON serialization so fast tapping never blocks the main thread!
   saveGameDebounced() {
     clearTimeout(this.saveDebounceTimer);
     this.saveDebounceTimer = setTimeout(() => this.saveGameNow(), 450);
@@ -246,7 +343,6 @@ class XunweiGame {
     if (!this.state) return;
     try {
       if (this.state.status === 'playing') {
-        // Persist cleanly without transient clearingIds
         const cleanDock = this.state.dock.filter((id) => !this.clearingIds.has(id));
         const snapshot = { ...this.state, dock: cleanDock };
         localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
@@ -261,7 +357,7 @@ class XunweiGame {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const parsed = JSON.parse(raw);
-      if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.tiles) || parsed.tiles.length !== TOTAL_TILES) {
+      if (!parsed || parsed.version !== 3 || !Array.isArray(parsed.tiles) || parsed.tiles.length !== parsed.totalTiles) {
         return false;
       }
       if (parsed.status !== 'playing') return false;
@@ -270,26 +366,6 @@ class XunweiGame {
     } catch (_) {
       return false;
     }
-  }
-
-  getRecord() {
-    try {
-      const raw = localStorage.getItem(RECORD_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
-    return { wins: 0, bestSec: null };
-  }
-
-  saveWinRecord(sec) {
-    const rec = this.getRecord();
-    rec.wins += 1;
-    if (rec.bestSec === null || sec < rec.bestSec) {
-      rec.bestSec = sec;
-    }
-    try {
-      localStorage.setItem(RECORD_KEY, JSON.stringify(rec));
-    } catch (_) {}
-    return rec;
   }
 
   /* ==================== Core Gameplay (Zero-Lag, Non-Blocking) ==================== */
@@ -311,7 +387,6 @@ class XunweiGame {
       return;
     }
 
-    // Check capacity against non-clearing dock tiles (allows instant continuous tapping!)
     if (this.getEffectiveDockIds().length >= DOCK_CAPACITY) return;
 
     sound.playTap();
@@ -319,7 +394,6 @@ class XunweiGame {
     const startRect = sourceEl ? sourceEl.getBoundingClientRect() : null;
     const prevZone = tile.zone;
 
-    // Save undo record
     this.state.lastMove = {
       tileId: tile.id,
       prevZone: tile.zone,
@@ -331,7 +405,6 @@ class XunweiGame {
       prevStagingStack: tile.stagingStack
     };
 
-    // Move tile into dock grouped next to matching siblings
     tile.zone = 'dock';
     tile.stagingCol = -1;
     tile.stagingStack = -1;
@@ -339,12 +412,10 @@ class XunweiGame {
     const insertIdx = this.findDockInsertIndex(tile.type);
     this.state.dock.splice(insertIdx, 0, tile.id);
 
-    // Mark tile pending flight landing so dock slot stays hidden during 165ms flight
     if (startRect) {
       this.pendingLandIds.add(tile.id);
     }
 
-    // Incremental zero-rebuild DOM sync!
     const nextBlocked = computeBlockedSet(this.state.tiles);
     if (prevZone === 'board') {
       this.syncBoardDiff(nextBlocked);
@@ -358,14 +429,12 @@ class XunweiGame {
 
     this.syncDockDom();
 
-    // Launch GPU-composited flight animation from source to exact target dock slot
     if (startRect) {
       const visualSlot = this.getVisualDockSlot(tile.id);
       const targetRect = this.getDockSlotRect(visualSlot);
       this.animateTileFlight(tile.id, tile.type, startRect, targetRect);
     }
 
-    // Check for match-3 (excluding tiles already clearing)
     const matchIds = this.findMatchTriple();
     if (matchIds) {
       this.triggerMatchClear(matchIds);
@@ -375,7 +444,6 @@ class XunweiGame {
         sound.playDanger();
       }
       if (effectiveLen >= DOCK_CAPACITY) {
-        // Brief pause so the 7th tile finishes flying into the tray before showing revive modal
         setTimeout(() => {
           if (this.state.status === 'playing' && this.getEffectiveDockIds().length >= DOCK_CAPACITY && !this.findMatchTriple()) {
             this.handleDockFull();
@@ -396,7 +464,6 @@ class XunweiGame {
       if (t && t.type === type) lastSame = i;
     }
     if (lastSame !== -1) return lastSame + 1;
-    // Place after all non-clearing tiles (keeps active tiles cleanly packed left)
     let insertAt = 0;
     for (let i = 0; i < this.state.dock.length; i++) {
       if (!this.clearingIds.has(this.state.dock[i])) insertAt = i + 1;
@@ -420,7 +487,6 @@ class XunweiGame {
   }
 
   triggerMatchClear(matchIds) {
-    // Non-blocking: player can immediately keep tapping next tiles!
     this.state.lastMove = null;
     matchIds.forEach((id) => this.clearingIds.add(id));
 
@@ -432,7 +498,6 @@ class XunweiGame {
     }
     this.lastMatchAt = now;
 
-    // Wait just until the 3rd tile lands (~155ms), then pop & sparkle!
     setTimeout(() => {
       if (!this.state) return;
       sound.playMatch(this.comboCount);
@@ -469,7 +534,6 @@ class XunweiGame {
         });
         this.state.dock = this.state.dock.filter((id) => !matchIds.includes(id));
 
-        // Smoothly slide remaining dock tiles together & update HUD
         this.syncDockDom();
         this.renderHud();
 
@@ -602,13 +666,9 @@ class XunweiGame {
       return;
     }
 
-    // Stratified depth-preserving shuffle
-    const getElev = (s) => {
-      if (s.zone === 'left' || s.zone === 'right') return 0.22 + (s.layer / 23) * 0.82;
-      if (s.x === 0 || s.x === 12) return 0.08 + (s.layer / 7) * 0.92;
-      return s.layer / 11;
-    };
-    const sorted = pool.slice().sort((a, b) => getElev(b) - getElev(a));
+    const sorted = pool.slice().sort(
+      (a, b) => getTileElevation(b, this.state.levelId) - getTileElevation(a, this.state.levelId)
+    );
     const STRATUM = 48;
     for (let i = 0; i < sorted.length; i += STRATUM) {
       const chunk = sorted.slice(i, i + STRATUM);
@@ -624,7 +684,6 @@ class XunweiGame {
 
     sound.playShuffle();
 
-    // Update SVG icons in-place on existing board DOM nodes + pop animation
     for (const [id, el] of this.boardEls.entries()) {
       const tile = this.getTileById(id);
       if (tile) {
@@ -663,13 +722,62 @@ class XunweiGame {
     this.saveGameNow();
     sound.playWin();
     this.spawnConfetti();
-    const record = this.saveWinRecord(this.state.elapsedSec);
-    setTimeout(() => this.showWinModal(record), 320);
+
+    // Calculate stars: 1 = clear, 2 = no revive, 3 = no revive & props <= 3
+    let stars = 1;
+    if (this.state.revivesUsed === 0) {
+      stars = this.state.propsUsed <= 3 ? 3 : 2;
+    }
+
+    const lvId = this.state.levelId;
+    const prevRec = this.progress.levels[lvId];
+    const isFirstClear = !prevRec || !prevRec.cleared;
+    const prevClearedCount = this.getClearedLevelsCount();
+    const prevTitle = getChefTitle(prevClearedCount, this.getTotalStars());
+
+    this.progress.levels[lvId] = {
+      cleared: true,
+      stars: Math.max(stars, (prevRec && prevRec.stars) || 0),
+      bestSec: prevRec && prevRec.bestSec != null
+        ? Math.min(prevRec.bestSec, this.state.elapsedSec)
+        : this.state.elapsedSec
+    };
+
+    if (lvId >= this.progress.unlockedLevel && lvId < LEVEL_CONFIGS.length) {
+      this.progress.unlockedLevel = lvId + 1;
+    }
+
+    const newClearedCount = this.getClearedLevelsCount();
+    const newTitle = getChefTitle(newClearedCount, this.getTotalStars());
+    const newlyUnlockedTheme = THEMES.find(
+      (t) => t.unlockCleared > prevClearedCount && t.unlockCleared <= newClearedCount
+    );
+
+    this.saveProgress();
+    this.renderProfileHeader();
+
+    setTimeout(() => {
+      this.showWinModal({
+        stars,
+        isFirstClear,
+        newlyUnlockedTheme,
+        titleUpgraded: newTitle !== prevTitle ? newTitle : null,
+        levelRecord: this.progress.levels[lvId]
+      });
+    }, 320);
   }
 
   /* ==================== Zero-Rebuild Persistent Rendering ==================== */
 
   mountFullScene() {
+    const cfg = getLevelConfig(this.state.levelId);
+    this.elLevelPillText.textContent = `第 ${cfg.id} 关 · ${cfg.name}`;
+
+    const hasStacks = cfg.stackSize > 0;
+    this.elLeftGroup.classList.toggle('hidden-stack', !hasStacks);
+    this.elRightGroup.classList.toggle('hidden-stack', !hasStacks);
+    this.elStackHint.textContent = hasStacks ? '' : '🍵 本关无盲盒堆 · 轻松热身';
+
     const blocked = computeBlockedSet(this.state.tiles);
     this.renderHud();
     this.mountBoardInitial(blocked);
@@ -677,11 +785,11 @@ class XunweiGame {
     this.renderBlindStack('right', this.elRightStack, this.elRightCount, blocked);
     this.renderStaging(blocked);
 
-    // Clear & mount persistent dock
     this.dockEls.clear();
     this.elDockTiles.innerHTML = '';
     this.syncDockDom();
     this.renderProps();
+    this.renderProfileHeader();
   }
 
   createBoardTileEl(tile, isBlocked) {
@@ -689,8 +797,8 @@ class XunweiGame {
     el.className = isBlocked ? 'tile blocked' : 'tile';
     el.dataset.tileId = tile.id;
     el.style.left = `calc(${tile.x} * var(--u))`;
-    const liftPx = (tile.x === 0 || tile.x === 12) ? tile.layer * 1.35 : tile.layer * 0.85;
-    el.style.top = `calc(${tile.y} * var(--u) + 9px - ${liftPx.toFixed(1)}px)`;
+    const liftPx = (tile.x === 0 || tile.x === 12) ? tile.layer * 1.2 : tile.layer * 0.72;
+    el.style.top = `calc(${tile.y} * var(--u) + 10px - ${liftPx.toFixed(1)}px)`;
     el.style.zIndex = String(10 + tile.layer * 2);
     el.innerHTML = TILE_TYPE_MAP[tile.type].svg;
     el.addEventListener('pointerdown', (e) => {
@@ -720,12 +828,7 @@ class XunweiGame {
     this.elBoard.appendChild(frag);
   }
 
-  /**
-   * Ultra-fast incremental board update: only touches the 1 removed/added tile
-   * and the 1-4 tiles whose blocked state flipped!
-   */
   syncBoardDiff(blocked) {
-    // 1. Remove any DOM element whose tile is no longer on the board
     for (const [id, el] of this.boardEls.entries()) {
       const tile = this.getTileById(id);
       if (!tile || tile.removed || tile.zone !== 'board') {
@@ -735,7 +838,6 @@ class XunweiGame {
       }
     }
 
-    // 2. Add any tile that returned to board (Undo) & flip blocked classes only where changed
     for (const tile of this.state.tiles) {
       if (tile.removed || tile.zone !== 'board') continue;
       const isBlocked = blocked.has(tile.id);
@@ -754,9 +856,10 @@ class XunweiGame {
 
   renderHud() {
     const remaining = this.getRemainingCount();
-    const cleared = TOTAL_TILES - remaining;
-    const pct = Math.round((cleared / TOTAL_TILES) * 100);
-    this.elRemaining.innerHTML = `剩余 <strong>${remaining}</strong>/${TOTAL_TILES}`;
+    const total = this.state.totalTiles;
+    const cleared = total - remaining;
+    const pct = Math.round((cleared / total) * 100);
+    this.elRemaining.innerHTML = `剩余 <strong>${remaining}</strong>/${total}`;
     this.elProgressFill.style.width = `${pct}%`;
     this.elProgressPct.textContent = `${pct}%`;
     this.updateTimerDisplay();
@@ -836,22 +939,15 @@ class XunweiGame {
     if (this.state.dock.length <= DOCK_CAPACITY) {
       return Math.max(0, this.state.dock.indexOf(tileId));
     }
-    // When rapid tapping during an active match-3 pop pushes total length > 7,
-    // pack active non-clearing tiles cleanly into slots 0..6 so nothing overflows the tray.
     const activeIds = this.getEffectiveDockIds();
     const activeIdx = activeIds.indexOf(tileId);
     if (activeIdx !== -1) return Math.min(activeIdx, DOCK_CAPACITY - 1);
     return Math.min(Math.max(0, this.state.dock.indexOf(tileId)), DOCK_CAPACITY - 1);
   }
 
-  /**
-   * Persistent GPU-sliding dock: existing items smoothly glide horizontally
-   * via transform: translate3d(calc(var(--slot) * 100%), 0, 0) whenever slots shift!
-   */
   syncDockDom() {
     const activeSet = new Set(this.state.dock);
 
-    // 1. Remove elements no longer in dock
     for (const [id, itemEl] of this.dockEls.entries()) {
       if (!activeSet.has(id)) {
         itemEl.remove();
@@ -859,7 +955,6 @@ class XunweiGame {
       }
     }
 
-    // 2. Position each dock tile by its visual slot (always bounded 0..6)
     const overflow = this.state.dock.length > DOCK_CAPACITY;
     let activeSlotCursor = 0;
 
@@ -873,9 +968,10 @@ class XunweiGame {
         if (!isClearing) {
           visualSlot = Math.min(activeSlotCursor++, DOCK_CAPACITY - 1);
         } else {
-          // Keep popping tiles frozen at their previous slot
           const existing = this.dockEls.get(id);
-          visualSlot = existing ? Number(existing.style.getPropertyValue('--slot') || Math.min(idx, DOCK_CAPACITY - 1)) : Math.min(idx, DOCK_CAPACITY - 1);
+          visualSlot = existing
+            ? Number(existing.style.getPropertyValue('--slot') || Math.min(idx, DOCK_CAPACITY - 1))
+            : Math.min(idx, DOCK_CAPACITY - 1);
         }
       }
 
@@ -918,6 +1014,168 @@ class XunweiGame {
     this.btnShuffle.disabled = this.state.props.shuffle <= 0;
   }
 
+  /* ==================== Hub Modal (7 Levels / Dish Album / Themes) ==================== */
+
+  openHub(tab = 'levels') {
+    this.activeHubTab = tab;
+    this.renderHub();
+    this.elHubBackdrop.classList.remove('hidden');
+  }
+
+  closeHub() {
+    this.elHubBackdrop.classList.add('hidden');
+  }
+
+  renderHub() {
+    const cleared = this.getClearedLevelsCount();
+    const stars = this.getTotalStars();
+    const title = getChefTitle(cleared, stars);
+    this.elHubSubtitle.textContent = `${title} · 已通关 ${cleared}/7 关 · ⭐ ${stars}/21`;
+
+    document.querySelectorAll('.hub-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === this.activeHubTab);
+    });
+
+    if (this.activeHubTab === 'levels') {
+      this.renderHubLevels();
+    } else if (this.activeHubTab === 'dishes') {
+      this.renderHubDishes();
+    } else {
+      this.renderHubThemes();
+    }
+  }
+
+  renderHubLevels() {
+    const list = document.createElement('div');
+    list.className = 'level-list';
+
+    for (const cfg of LEVEL_CONFIGS) {
+      const rec = this.progress.levels[cfg.id];
+      const unlocked = cfg.id <= this.progress.unlockedLevel || (rec && rec.cleared);
+      const isCurrent = this.state && this.state.levelId === cfg.id;
+      const dish = DISH_MAP[cfg.id];
+      const starsCount = (rec && rec.stars) || 0;
+      const starsHtml = rec && rec.cleared
+        ? '⭐'.repeat(starsCount) + '☆'.repeat(3 - starsCount)
+        : unlocked ? '☆☆☆' : '🔒';
+
+      const row = document.createElement('div');
+      row.className = `level-row${isCurrent ? ' current' : ''}${!unlocked ? ' locked' : ''}`;
+
+      const bestText = rec && rec.bestSec != null ? ` · 最佳 ${this.formatTimeChinese(rec.bestSec)}` : '';
+      const reviveText = cfg.revives > 1 ? ` · 复活×${cfg.revives}` : '';
+
+      row.innerHTML = `
+        <div class="level-dish-thumb${rec && rec.cleared ? '' : ' silhouette'}">${dish.svg}</div>
+        <div class="level-info">
+          <div class="level-info-top">
+            <span class="level-num">第 ${cfg.id} 关</span>
+            <span class="level-name">${cfg.name}</span>
+            <span class="level-stars">${starsHtml}</span>
+          </div>
+          <div class="level-meta">${cfg.totalTiles}张 · ${cfg.formation} · ${cfg.durationHint}${reviveText}${bestText}</div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-action-btn';
+      if (!unlocked) {
+        btn.disabled = true;
+        btn.textContent = '未解锁';
+      } else if (isCurrent && this.state.status === 'playing') {
+        btn.textContent = '继续';
+        btn.addEventListener('click', () => this.closeHub());
+      } else {
+        btn.textContent = rec && rec.cleared ? '再战' : '挑战';
+        btn.addEventListener('click', () => {
+          this.startNewGame(cfg.id);
+          this.showToast(`开始第 ${cfg.id} 关「${cfg.name}」`);
+        });
+      }
+
+      row.appendChild(btn);
+      list.appendChild(row);
+    }
+
+    this.elHubContent.innerHTML = '';
+    this.elHubContent.appendChild(list);
+  }
+
+  renderHubDishes() {
+    const grid = document.createElement('div');
+    grid.className = 'dish-grid';
+
+    for (const dish of DISHES) {
+      const rec = this.progress.levels[dish.levelId];
+      const unlocked = Boolean(rec && rec.cleared);
+      const card = document.createElement('div');
+      card.className = `dish-card${unlocked ? ' unlocked' : ''}`;
+
+      const starsHtml = unlocked ? '⭐'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars) : '';
+      card.innerHTML = `
+        <div class="dish-card-art">${dish.svg}</div>
+        <div class="dish-card-name">${unlocked ? dish.name : '？？？'}</div>
+        <div class="dish-card-sub">${unlocked ? dish.blurb : `通关第 ${dish.levelId} 关解锁`}</div>
+        ${unlocked ? `<div class="dish-card-rec">${starsHtml} · ${this.formatTimeChinese(rec.bestSec)}</div>` : ''}
+      `;
+      grid.appendChild(card);
+    }
+
+    this.elHubContent.innerHTML = '';
+    this.elHubContent.appendChild(grid);
+  }
+
+  renderHubThemes() {
+    const cleared = this.getClearedLevelsCount();
+    const list = document.createElement('div');
+    list.className = 'theme-list';
+
+    for (const th of THEMES) {
+      const unlocked = cleared >= th.unlockCleared;
+      const active = this.progress.theme === th.id;
+
+      const row = document.createElement('div');
+      row.className = `theme-row${active ? ' active' : ''}${!unlocked ? ' locked' : ''}`;
+      row.innerHTML = `
+        <div class="theme-swatches">
+          <span class="swatch" style="background:${th.swatches[0]}"></span>
+          <span class="swatch" style="background:${th.swatches[1]}"></span>
+          <span class="swatch" style="background:${th.swatches[2]}"></span>
+        </div>
+        <div class="theme-info">
+          <div class="theme-name">${th.name}</div>
+          <div class="theme-desc">${unlocked ? (active ? '当前正在使用' : '已解锁，点击即可切换') : th.desc}</div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-action-btn';
+      if (!unlocked) {
+        btn.disabled = true;
+        btn.textContent = `需 ${th.unlockCleared} 关`;
+      } else if (active) {
+        btn.disabled = true;
+        btn.textContent = '使用中';
+      } else {
+        btn.textContent = '使用';
+        btn.addEventListener('click', () => {
+          this.applyTheme(th.id);
+          sound.playProp();
+          this.renderHubThemes();
+          this.showToast(`已切换为「${th.name}」主题`);
+        });
+      }
+
+      row.appendChild(btn);
+      list.appendChild(row);
+    }
+
+    this.elHubContent.innerHTML = '';
+    this.elHubContent.appendChild(list);
+  }
+
   /* ==================== Pure GPU Transform Animations & FX ==================== */
 
   animateTileFlight(tileId, type, fromRect, toRect) {
@@ -932,7 +1190,6 @@ class XunweiGame {
     const sx = toRect.width / fromRect.width;
     const sy = toRect.height / fromRect.height;
 
-    // Force single frame commit before launching GPU transform glide
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         ghost.style.transform = `translate3d(${toRect.left}px, ${toRect.top}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
@@ -971,7 +1228,7 @@ class XunweiGame {
 
   spawnConfetti() {
     const colors = ['#ff6b6b', '#ffd43b', '#51cf66', '#4dabf7', '#ff8fab', '#ffa94d'];
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 65; i++) {
       const c = document.createElement('span');
       c.className = 'confetti';
       c.style.left = `${Math.random() * 100}vw`;
@@ -1000,7 +1257,7 @@ class XunweiGame {
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.elToast.classList.remove('show');
-    }, 1900);
+    }, 2000);
   }
 
   /* ==================== Modals & Family Sharing ==================== */
@@ -1029,8 +1286,8 @@ class XunweiGame {
 
   showWelcomeOnce() {
     try {
-      if (localStorage.getItem('xunwei_welcomed_v1')) return;
-      localStorage.setItem('xunwei_welcomed_v1', '1');
+      if (localStorage.getItem('xunwei_welcomed_v3')) return;
+      localStorage.setItem('xunwei_welcomed_v3', '1');
     } catch (_) {}
     this.showHelpModal(true);
   }
@@ -1042,32 +1299,41 @@ class XunweiGame {
       bodyHtml: `
         <ul>
           <li><strong>三消规则</strong>：点击亮着的美食牌放入下方 7 格木槽，凑齐 <strong>3 张相同图案</strong>即可消除。</li>
-          <li><strong>层层挑战</strong>：本关共 <strong>360 张牌</strong>（12 层主牌堆 + 左右盲盒牌堆），预计单局 15～20 分钟，需要提前观察下层牌面！</li>
-          <li><strong>善用道具</strong>：每局配有 <strong>移出3张、撤回一步、随机洗牌</strong> 各 2 次，以及 <strong>1 次免费复活</strong>。</li>
-          <li><strong>各自独立存档</strong>：进度保存在各自手机本地，切出去回消息再回来也不会丢失；右上角可随时开关背景音乐 🎵 和音效 🔊。</li>
+          <li><strong>7 关循序渐进</strong>：从轻松的「晨光早茶」一路闯到终极「团圆盛宴」，难度与阵型层层升级！</li>
+          <li><strong>收集招牌菜</strong>：每通关 1 关解锁 1 道手绘招牌大菜入谱，累计通关还能解锁<strong>暖木、夜茶、团圆红</strong>桌面主题！</li>
+          <li><strong>三星与复活</strong>：无复活通关得 2 星，且道具 ≤ 3 次得满 3 星；后几关贴心赠送 <strong>2～3 次免费复活</strong>。</li>
         </ul>
       `,
       actions: [
         {
-          label: isFirstVisit ? '开始挑战' : '继续游戏',
+          label: isFirstVisit ? '开始第 1 关挑战' : '继续游戏',
           className: 'btn-primary',
           onClick: () => this.closeModal()
+        },
+        {
+          label: '📖 查看 7 关地图与图鉴',
+          className: 'btn-secondary',
+          onClick: () => {
+            this.closeModal();
+            this.openHub('levels');
+          }
         }
       ]
     });
   }
 
   showConfirmRestartModal() {
+    const cfg = getLevelConfig(this.state.levelId);
     this.openModal({
       emoji: '🔄',
-      title: '确定重新开始吗？',
-      bodyHtml: `<p>当前已消除 <strong>${this.getClearedCount()} / ${TOTAL_TILES}</strong> 张牌，重新开始将生成一局新的牌面。</p>`,
+      title: `重新挑战第 ${cfg.id} 关？`,
+      bodyHtml: `<p>当前「${cfg.name}」已消除 <strong>${this.getClearedCount()} / ${this.state.totalTiles}</strong> 张牌，重新开始将生成一副新牌面。</p>`,
       actions: [
         {
           label: '重新发牌',
           className: 'btn-primary warm',
           onClick: () => {
-            this.startNewGame();
+            this.startNewGame(this.state.levelId);
             this.showToast('已重新发牌，祝你好运！');
           }
         },
@@ -1081,20 +1347,23 @@ class XunweiGame {
   }
 
   showReviveModal() {
+    const cleared = this.getClearedCount();
+    const total = this.state.totalTiles;
+    const pct = Math.round((cleared / total) * 100);
     this.openModal({
       emoji: '😅',
       title: '卡槽满啦！',
       bodyHtml: `
-        <p>目前已完成 <strong>${Math.round((this.getClearedCount() / TOTAL_TILES) * 100)}%</strong>（消除 ${this.getClearedCount()}/${TOTAL_TILES} 张）！</p>
-        <p style="margin-top:6px;">每局赠送 <strong>1 次免费复活机会</strong>，把前 3 张牌移到暂存区继续挑战？</p>
+        <p>目前已完成 <strong>${pct}%</strong>（消除 ${cleared}/${total} 张）！</p>
+        <p style="margin-top:6px;">本关还剩 <strong>${this.state.revivesLeft} 次免费复活机会</strong>，把前 3 张牌移到暂存区继续挑战？</p>
       `,
       actions: [
         {
-          label: '✨ 免费复活一次（移出前3张）',
+          label: `✨ 免费复活（剩余 ${this.state.revivesLeft} 次）`,
           className: 'btn-primary warm',
           onClick: () => {
             this.state.revivesLeft -= 1;
-            this.state.revived = true;
+            this.state.revivesUsed += 1;
             this.state.status = 'playing';
             this.closeModal();
             this.useMoveOut(true);
@@ -1102,26 +1371,28 @@ class XunweiGame {
           }
         },
         {
-          label: '重新开始一局',
+          label: '重新开始本关',
           className: 'btn-secondary',
-          onClick: () => this.startNewGame()
+          onClick: () => this.startNewGame(this.state.levelId)
         }
       ]
     });
   }
 
   showLossModal() {
+    const cfg = getLevelConfig(this.state.levelId);
     const cleared = this.getClearedCount();
-    const pct = Math.round((cleared / TOTAL_TILES) * 100);
-    const shareText = `【寻味小馆】我刚挑战了进阶360张消消乐，坚持了 ${this.formatTimeChinese(this.state.elapsedSec)}，消除了 ${cleared}/360 张（${pct}%），就差一点点！你也来试试看能不能通关：${window.location.href}`;
+    const total = this.state.totalTiles;
+    const pct = Math.round((cleared / total) * 100);
+    const shareText = `【寻味小馆】我刚挑战第 ${cfg.id} 关「${cfg.name}」（${total}张），坚持了 ${this.formatTimeChinese(this.state.elapsedSec)}，消除了 ${cleared}/${total} 张（${pct}%），就差一点点！你也来试试：${window.location.href}`;
 
     this.openModal({
       emoji: '💪',
       title: '差一点就通关啦！',
       bodyHtml: `
-        <p>这关确实有点烧脑，下次提前留意左右两边的盲盒牌堆，成功率会高很多！</p>
+        <p>第 ${cfg.id} 关「${cfg.name}」确实很有挑战！下次记得提前消化左右盲盒堆，成功率会高很多。</p>
         <div class="summary-grid">
-          <div class="summary-item"><span class="k">消除进度</span><span class="v">${cleared}/${TOTAL_TILES} (${pct}%)</span></div>
+          <div class="summary-item"><span class="k">消除进度</span><span class="v">${cleared}/${total} (${pct}%)</span></div>
           <div class="summary-item"><span class="k">挑战用时</span><span class="v">${this.formatTimeChinese(this.state.elapsedSec)}</span></div>
         </div>
       `,
@@ -1129,10 +1400,10 @@ class XunweiGame {
         {
           label: '再来一局',
           className: 'btn-primary',
-          onClick: () => this.startNewGame()
+          onClick: () => this.startNewGame(this.state.levelId)
         },
         {
-          label: '📋 复制战绩分享给家人',
+          label: '📋 复制战绩发给家人',
           className: 'btn-secondary',
           onClick: () => this.copyShareText(shareText)
         }
@@ -1140,34 +1411,83 @@ class XunweiGame {
     });
   }
 
-  showWinModal(record) {
-    const perfectBadge = !this.state.revived ? '🏅 完美无复活通关！' : '🎉 成功通关！';
-    const shareText = `【寻味小馆】${perfectBadge}我用时 ${this.formatTimeChinese(this.state.elapsedSec)} 消完了全部 360 张牌（使用道具 ${this.state.propsUsed} 次）！你也来挑战一下我的记录吧：${window.location.href}`;
+  showWinModal({ stars, isFirstClear, newlyUnlockedTheme, titleUpgraded, levelRecord }) {
+    const cfg = getLevelConfig(this.state.levelId);
+    const dish = DISH_MAP[cfg.id];
+    const nextCfg = cfg.id < LEVEL_CONFIGS.length ? getLevelConfig(cfg.id + 1) : null;
+    const starsStr = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
+    const starTip = stars === 3
+      ? '完美表现！达成满三星通关！'
+      : stars === 2
+        ? '无复活通关！道具 ≤ 3 次即可冲击 3 星'
+        : '成功通关！无复活通关可获得 2～3 星';
+
+    const totalCleared = this.getClearedLevelsCount();
+    const chefTitle = getChefTitle(totalCleared, this.getTotalStars());
+    const shareText = `【寻味小馆】${chefTitle}来报喜！我用时 ${this.formatTimeChinese(this.state.elapsedSec)} 通关第 ${cfg.id} 关「${cfg.name}」（${starsStr}），成功收入招牌菜「${dish.name}」（已收集 ${totalCleared}/7 道）！你也来挑战一下吧：${window.location.href}`;
+
+    const unlockHtml = `
+      <div class="unlock-dish-box">
+        <div class="unlock-dish-icon">${dish.svg}</div>
+        <div>
+          <span class="unlock-dish-tag">${isFirstClear ? '🎊 新菜入谱' : '🏅 招牌珍藏'}</span>
+          <div class="unlock-dish-name">${dish.name}</div>
+          <div class="unlock-dish-sub">${dish.subtitle}</div>
+        </div>
+      </div>
+    `;
+
+    const bonusHtml = [
+      newlyUnlockedTheme ? `<div class="bonus-pill">🎨 解锁新桌面主题「${newlyUnlockedTheme.name}」！</div>` : '',
+      titleUpgraded ? `<div class="bonus-pill">🎖️ 厨神头衔晋升为：${titleUpgraded}</div>` : ''
+    ].join('');
+
+    const actions = [];
+    if (nextCfg) {
+      actions.push({
+        label: `挑战第 ${nextCfg.id} 关 · ${nextCfg.name} →`,
+        className: 'btn-primary warm',
+        onClick: () => this.startNewGame(nextCfg.id)
+      });
+    } else {
+      actions.push({
+        label: '📖 欣赏满汉全席 7 道图鉴',
+        className: 'btn-primary warm',
+        onClick: () => {
+          this.closeModal();
+          this.openHub('dishes');
+        }
+      });
+    }
+
+    actions.push({
+      label: '📋 复制战绩发给家人',
+      className: 'btn-primary',
+      onClick: () => this.copyShareText(shareText)
+    });
+
+    actions.push({
+      label: `再刷一次第 ${cfg.id} 关`,
+      className: 'btn-secondary',
+      onClick: () => this.startNewGame(cfg.id)
+    });
 
     this.openModal({
-      emoji: '🏆',
-      title: '太厉害了，全盘通关！',
+      emoji: cfg.id === 7 ? '👑' : '🏆',
+      title: cfg.id === 7 ? '全七关大圆满！' : `第 ${cfg.id} 关通关！`,
       bodyHtml: `
-        <p><strong>${perfectBadge}</strong></p>
+        <div class="star-banner">${starsStr}</div>
+        <div class="star-tip">${starTip}</div>
+        ${unlockHtml}
+        ${bonusHtml}
         <div class="summary-grid">
           <div class="summary-item"><span class="k">本局用时</span><span class="v">${this.formatTimeChinese(this.state.elapsedSec)}</span></div>
-          <div class="summary-item"><span class="k">道具使用</span><span class="v">${this.state.propsUsed} 次</span></div>
-          <div class="summary-item"><span class="k">历史最佳</span><span class="v">${this.formatTimeChinese(record.bestSec)}</span></div>
-          <div class="summary-item"><span class="k">累计通关</span><span class="v">${record.wins} 次</span></div>
+          <div class="summary-item"><span class="k">本关最佳</span><span class="v">${this.formatTimeChinese(levelRecord.bestSec)}</span></div>
+          <div class="summary-item"><span class="k">道具 / 复活</span><span class="v">${this.state.propsUsed} / ${this.state.revivesUsed} 次</span></div>
+          <div class="summary-item"><span class="k">菜谱收集</span><span class="v">${totalCleared} / 7 道</span></div>
         </div>
       `,
-      actions: [
-        {
-          label: '📋 复制战绩发给家人',
-          className: 'btn-primary warm',
-          onClick: () => this.copyShareText(shareText)
-        },
-        {
-          label: '再来一局新牌面',
-          className: 'btn-secondary',
-          onClick: () => this.startNewGame()
-        }
-      ]
+      actions
     });
   }
 

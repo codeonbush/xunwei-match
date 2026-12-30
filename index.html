@@ -7,13 +7,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="寻味小馆" />
   <meta name="theme-color" content="#6b9e54" />
-  <meta name="description" content="寻味小馆 · 一款轻松又烧脑的暖心堆叠三消小游戏，打开即玩" />
+  <meta name="description" content="寻味小馆 · 7 关递增难度暖心堆叠三消小游戏，收集招牌菜图鉴，打开即玩" />
   <title>寻味小馆 · 暖心消消乐</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./style.css" />
 </head>
-<body>
+<body data-theme="matcha">
   <div class="bg-decor" aria-hidden="true">
     <span class="leaf leaf-1"></span>
     <span class="leaf leaf-2"></span>
@@ -27,19 +27,25 @@
       <div class="brand">
         <div class="brand-title-row">
           <h1 class="brand-title">寻味小馆</h1>
-          <span class="level-badge">进阶一关</span>
+          <button class="level-badge" id="btn-level-pill" type="button" title="切换关卡">
+            <span id="level-pill-text">第 1 关 · 晨光早茶</span> ▾
+          </button>
         </div>
         <div class="stats-row">
-          <span class="stat-pill" id="remaining-label">剩余 <strong>360</strong>/360</span>
+          <span class="stat-pill" id="remaining-label">剩余 <strong>90</strong>/90</span>
           <span class="stat-pill timer-pill">⏱ <strong id="timer-label">00:00</strong></span>
+          <button class="stat-pill title-pill" id="btn-title-pill" type="button" title="查看菜谱图鉴">
+            <span id="chef-title-text">🌱 见习小厨</span> · ⭐<strong id="total-stars-text">0</strong>
+          </button>
         </div>
       </div>
 
       <div class="header-actions">
+        <button class="icon-btn album-btn" id="btn-hub" title="关卡与菜谱图鉴" aria-label="关卡与菜谱图鉴">📖</button>
         <button class="icon-btn" id="btn-bgm" title="背景音乐开关" aria-label="背景音乐开关">🎵</button>
         <button class="icon-btn" id="btn-sound" title="按键音效开关" aria-label="按键音效开关">🔊</button>
         <button class="icon-btn" id="btn-help" title="玩法说明" aria-label="玩法说明">?</button>
-        <button class="icon-btn" id="btn-restart" title="重新开始" aria-label="重新开始">↻</button>
+        <button class="icon-btn" id="btn-restart" title="重新开始本关" aria-label="重新开始本关">↻</button>
       </div>
     </header>
 
@@ -57,13 +63,14 @@
 
       <!-- Left & Right Blind Stacks -->
       <div class="blind-stacks-row">
-        <div class="blind-stack-group left-group">
+        <div class="blind-stack-group left-group" id="left-group">
           <div class="blind-stack" id="left-stack" aria-label="左侧盲盒牌堆"></div>
-          <span class="stack-badge" id="left-count">左堆 24</span>
+          <span class="stack-badge" id="left-count">左堆 0</span>
         </div>
+        <div class="stack-center-hint" id="stack-center-hint"></div>
         <div class="combo-banner" id="combo-banner" aria-live="polite"></div>
-        <div class="blind-stack-group right-group">
-          <span class="stack-badge" id="right-count">右堆 24</span>
+        <div class="blind-stack-group right-group" id="right-group">
+          <span class="stack-badge" id="right-count">右堆 0</span>
           <div class="blind-stack" id="right-stack" aria-label="右侧盲盒牌堆"></div>
         </div>
       </div>
@@ -120,13 +127,34 @@
   <!-- Toast notification -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <!-- Modal Overlay -->
+  <!-- Game Event Modal (Welcome / Help / Revive / Victory / Loss) -->
   <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-card" id="modal-card">
       <div class="modal-emoji" id="modal-emoji">🍵</div>
       <h2 class="modal-title" id="modal-title">玩法说明</h2>
       <div class="modal-body" id="modal-body"></div>
       <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Hub Modal: 7-Level Map, Collectible Dish Album, Theme Switcher -->
+  <div class="modal-backdrop hidden" id="hub-backdrop" role="dialog" aria-modal="true">
+    <div class="hub-card">
+      <div class="hub-header">
+        <div>
+          <h2 class="hub-title">寻味阁</h2>
+          <p class="hub-subtitle" id="hub-subtitle">见习小厨 · 已通关 0/7 关 · ⭐ 0/21</p>
+        </div>
+        <button class="hub-close" id="btn-hub-close" type="button" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="hub-tabs" role="tablist">
+        <button class="hub-tab active" data-tab="levels" type="button" role="tab">🗺️ 闯关地图</button>
+        <button class="hub-tab" data-tab="dishes" type="button" role="tab">📖 招牌图鉴</button>
+        <button class="hub-tab" data-tab="themes" type="button" role="tab">🎨 桌面主题</button>
+      </div>
+
+      <div class="hub-content" id="hub-content"></div>
     </div>
   </div>
 
